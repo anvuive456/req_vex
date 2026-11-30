@@ -26,7 +26,7 @@ class _VexInputState extends State<VexInput>
     return AnimatedBuilder(
       animation: Listenable.merge([_focus, widget.controller]),
       builder: (context, _) => Container(
-        height: widget.multiline ? null : 36,
+        height: widget.multiline ? null : (widget.tableCell ? 40 : 36),
         decoration: BoxDecoration(
           color: VexTheme.paper,
           border: Border.all(

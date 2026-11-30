@@ -23,8 +23,8 @@ class FieldTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final headingStyle = VexTheme.text(
-      size: 11,
-      weight: FontWeight.w600,
+      size: 12,
+      weight: FontWeight.w500,
       color: VexTheme.subtle,
     );
 
@@ -33,47 +33,31 @@ class FieldTable extends StatelessWidget {
       child: Semantics(header: true, child: Text(label, style: headingStyle)),
     );
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: VexTheme.paper,
-            border: Border.all(color: VexTheme.tableLine),
-            borderRadius: BorderRadius.circular(VexTheme.controlRadius),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ColoredBox(
-                color: VexTheme.rail,
-                child: FieldTableRow(
-                  name: heading(nameHeading),
-                  value: heading('Value'),
-                  action: hasActions ? const SizedBox.shrink() : null,
-                ),
-              ),
-              const _RowDivider(),
-              Flexible(
-                child: rowCount == 0
-                    ? empty
-                    : ListView.separated(
-                        primary: false,
-                        shrinkWrap: true,
-                        padding: EdgeInsets.zero,
-                        itemCount: rowCount,
-                        itemBuilder: rowBuilder,
-                        findItemIndexCallback: findRowIndex,
-                        separatorBuilder: (_, _) => const _RowDivider(),
-                      ),
-              ),
-            ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ColoredBox(
+          color: VexTheme.rail,
+          child: FieldTableRow(
+            name: heading(nameHeading),
+            value: heading('Value'),
+            action: hasActions ? const SizedBox.shrink() : null,
           ),
         ),
-      ),
+        const _RowDivider(),
+        Expanded(
+          child: rowCount == 0
+              ? empty
+              : ListView.separated(
+                  primary: false,
+                  padding: EdgeInsets.zero,
+                  itemCount: rowCount,
+                  itemBuilder: rowBuilder,
+                  findItemIndexCallback: findRowIndex,
+                  separatorBuilder: (_, _) => const _RowDivider(),
+                ),
+        ),
+      ],
     );
   }
 }

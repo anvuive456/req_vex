@@ -9,6 +9,8 @@ class _WorkspaceState extends State<Workspace> {
   String? _writeError;
   bool _history = false;
   bool _narrowSidebarOpen = false;
+  bool _requestVisible = true;
+  bool _responseVisible = true;
   int _active = 0;
   double _split = 0.5;
 
@@ -455,6 +457,8 @@ class _WorkspaceState extends State<Workspace> {
                 child: RequestWorkArea(
                   request: _requestPanel(tab),
                   response: _responsePanel(tab),
+                  requestVisible: _requestVisible,
+                  responseVisible: _responseVisible,
                   showResponse: tab.showResponse,
                   split: _split,
                   onPaneSelected: (index) =>
@@ -546,12 +550,20 @@ class _WorkspaceState extends State<Workspace> {
                   if (_writeError != null)
                     StorageNotice(message: _writeError!, retry: _persist),
                   WorkspaceFooter(
-                    sendShortcut:
-                        constraints.maxWidth >= 320 &&
-                            tab != null &&
-                            tab.operation == null
-                        ? (meta ? '⌘+Enter' : 'Ctrl+Enter')
-                        : null,
+                    requestVisible: _requestVisible,
+                    responseVisible: _responseVisible,
+                    onToggleRequest: tab == null
+                        ? null
+                        : () => setState(() {
+                            _requestVisible = !_requestVisible;
+                            if (_requestVisible) tab.showResponse = false;
+                          }),
+                    onToggleResponse: tab == null
+                        ? null
+                        : () => setState(() {
+                            _responseVisible = !_responseVisible;
+                            if (_responseVisible) tab.showResponse = true;
+                          }),
                   ),
                 ],
               );

@@ -143,7 +143,7 @@ class ResponsePanel extends StatelessWidget {
 
   Widget _responseHeaders(ResponseData response) {
     Widget cell(String text, {FontWeight weight = FontWeight.w400}) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.all(12),
       child: Text(
         text,
         style: VexTheme.text(code: true, size: 12, weight: weight),

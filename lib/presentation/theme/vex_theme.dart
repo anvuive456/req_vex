@@ -14,7 +14,6 @@ abstract final class VexTheme {
   static const canvas = Color(0xFFF7F8FA);
   static const paper = Color(0xFFFFFFFF);
   static const line = Color(0xFFD4DAE2);
-  static const tableLine = Color(0xFFB9C4D1);
   static const ink = Color(0xFF202833);
   static const subtle = Color(0xFF52606D);
   static const accent = Color(0xFF2C519B);

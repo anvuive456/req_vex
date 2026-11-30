@@ -13,7 +13,6 @@ The desktop Workspace uses cool gray surfaces with cobalt for the primary action
 | Ink | `#202833` | Primary text |
 | Subtle | `#52606D` | Secondary text, HTTP methods, and glyphs |
 | Border | `#D4DAE2` | Surface and control boundaries |
-| Table border | `#B9C4D1` | Outer frame of Params and Headers tables |
 | Accent | `#2C519B` | Send, focus, and in-progress status |
 | Accent hover / press | `#244687` / `#1D3971` | Primary button feedback |
 | Selection | `#E5ECF9` | Active controls and selected requests |
@@ -35,6 +34,6 @@ A 48 px icon rail switches between Workspace and History. The adjacent sidebar s
 
 The panes switch to Request and Response tabs when the work area is narrower than 680 px. Below 760 px overall, selecting Workspace or History opens its sidebar over the work area.
 
-The footer shows the local workspace label and the platform-specific Send shortcut when a request is available. Storage errors appear immediately above the footer.
+The footer shows the local workspace label and toggles for the Request and Response panes. A single visible pane fills the work area. Storage errors appear immediately above the footer.
 
-Params and Headers use framed tables with a fixed header, column dividers, and row separators. Editable cells keep a cobalt border while focused.
+Params and Headers extend to the pane edges with a fixed header and thin dividers between cells. Data rows are approximately 40 px tall, with longer response values able to wrap. Editable cells keep a cobalt border while focused.

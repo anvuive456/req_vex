@@ -16,6 +16,7 @@ import 'package:req_vex/presentation/controls/vex_button.dart';
 import 'package:req_vex/presentation/controls/vex_input.dart';
 import 'package:req_vex/presentation/theme/vex_theme.dart';
 import 'package:req_vex/presentation/workspace/field_table.dart';
+import 'package:req_vex/presentation/workspace/request_panel.dart';
 import 'package:req_vex/presentation/workspace/request_tab.dart';
 import 'package:req_vex/presentation/workspace/response_panel.dart';
 import 'package:req_vex/presentation/workspace/workspace_footer.dart';
@@ -189,11 +190,13 @@ void main() {
     );
     expect(find.text('No response yet'), findsOneWidget);
     final footer = find.byType(WorkspaceFooter);
-    final sendShortcut = find.text('⌘+Enter');
     expect(find.text('Local workspace'), findsOneWidget);
-    expect(sendShortcut, findsOneWidget);
     expect(tester.getBottomLeft(footer).dy, 760);
-    expect(tester.getTopRight(sendShortcut).dx, greaterThan(1246));
+    expect(button('Hide Request pane'), findsOneWidget);
+    expect(button('Hide Response pane'), findsOneWidget);
+    expect(tester.getSize(button('Hide Request pane')), const Size(24, 24));
+    expect(tester.getSize(button('Hide Response pane')), const Size(24, 24));
+    expect(find.text('⌘+Enter'), findsNothing);
 
     await tester.tap(button('HTTP method, GET'));
     await tester.pumpAndSettle();
@@ -236,6 +239,16 @@ void main() {
       'two',
     );
     expect(button('HTTP method, POST'), findsOneWidget);
+    final requestHeading = find.byType(Table).first;
+    final requestPane = find.byType(RequestPanel);
+    expect(
+      tester.getTopLeft(requestHeading).dx,
+      tester.getTopLeft(requestPane).dx,
+    );
+    expect(
+      tester.getSize(requestHeading).width,
+      tester.getSize(requestPane).width,
+    );
 
     expect(tester.widget<VexButton>(button('Workspace')).selected, isTrue);
     await tester.tap(button('History'));
@@ -247,6 +260,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(button('Open Create item'), findsOneWidget);
     await capture(tester, boundary, 'workspace-wide');
+
+    final responsePane = find.byType(ResponsePanel);
+    final splitWidth = tester.getSize(responsePane).width;
+    await tester.tap(button('Hide Request pane'));
+    await tester.pumpAndSettle();
+    expect(requestPane, findsNothing);
+    expect(tester.getSize(responsePane).width, greaterThan(splitWidth));
+    await tester.tap(button('Hide Response pane'));
+    await tester.pumpAndSettle();
+    expect(responsePane, findsNothing);
+    expect(find.text('Both panes are hidden'), findsOneWidget);
+    await tester.tap(button('Show Request pane'));
+    await tester.pumpAndSettle();
+    expect(requestPane, findsOneWidget);
+    expect(
+      tester.widget<VexInput>(input('parameter 1 value')).controller.text,
+      'two',
+    );
+    await tester.tap(button('Show Response pane'));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(responsePane).width, splitWidth);
 
     await setSizeAndPump(tester, const Size(600, 520));
     expect(input('Filter collections'), findsNothing);
@@ -265,16 +299,29 @@ void main() {
     await tester.tap(button('Response'));
     await tester.pumpAndSettle();
     expect(find.text('No response yet'), findsOneWidget);
-    expect(sendShortcut, findsOneWidget);
     expect(tester.getBottomLeft(footer).dy, 520);
-    expect(tester.getTopRight(sendShortcut).dx, greaterThan(576));
+    await tester.tap(button('Hide Request pane'));
+    await tester.pumpAndSettle();
+    expect(button('Response'), findsNothing);
+    expect(responsePane, findsOneWidget);
+    await tester.tap(button('Show Request pane'));
+    await tester.pumpAndSettle();
+    expect(button('Response'), findsOneWidget);
+    expect(requestPane, findsOneWidget);
     expect(tester.takeException(), isNull);
     await capture(tester, boundary, 'workspace-narrow');
 
     await tester.tap(button('Close Create item'));
     await tester.pumpAndSettle();
     expect(find.text('Local workspace'), findsOneWidget);
-    expect(sendShortcut, findsNothing);
+    expect(
+      tester.widget<VexButton>(button('Hide Request pane')).onPress,
+      isNull,
+    );
+    expect(
+      tester.widget<VexButton>(button('Hide Response pane')).onPress,
+      isNull,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
   }, skip: !Platform.isMacOS);
@@ -327,6 +374,8 @@ void main() {
     await tester.tap(button('Headers'));
     await tester.pumpAndSettle();
     expect(find.byType(FieldTable), findsOneWidget);
+    expect(tester.getTopLeft(find.byType(Table).first).dx, 0);
+    expect(tester.getSize(find.byType(Table).first).width, 320);
     expect(find.text('Content-Type'), findsOneWidget);
     expect(find.text('application/json'), findsOneWidget);
     expect(
