@@ -1,0 +1,399 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:req_vex/main.dart';
+import 'package:req_vex/data/io_request_transport.dart';
+import 'package:req_vex/data/json_workspace_repository.dart';
+import 'package:req_vex/domain/field.dart';
+import 'package:req_vex/domain/request_data.dart';
+import 'package:req_vex/domain/response_data.dart';
+import 'package:req_vex/presentation/controls/vex_button.dart';
+import 'package:req_vex/presentation/controls/vex_input.dart';
+import 'package:req_vex/presentation/theme/vex_theme.dart';
+import 'package:req_vex/presentation/workspace/field_table.dart';
+import 'package:req_vex/presentation/workspace/request_tab.dart';
+import 'package:req_vex/presentation/workspace/response_panel.dart';
+import 'package:req_vex/presentation/workspace/workspace_footer.dart';
+
+Finder button(String label) => find.byWidgetPredicate(
+  (widget) => widget is VexButton && widget.label == label,
+);
+
+Finder input(String label) => find.byWidgetPredicate(
+  (widget) => widget is VexInput && widget.label == label,
+);
+
+Future<void> enter(WidgetTester tester, String label, String text) async {
+  final editor = find.descendant(
+    of: input(label),
+    matching: find.byType(EditableText),
+  );
+  await tester.tap(editor);
+  await tester.enterText(editor, text);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  test('combines repeated parameters without losing existing query values', () {
+    const data = RequestData(
+      url: 'https://example.test/items?tag=one&tag=two',
+      params: [Field('tag', 'three & four'), Field('', 'ignored')],
+    );
+    expect(data.uri.queryParametersAll['tag'], ['one', 'two', 'three & four']);
+    expect(
+      () => const RequestData(url: 'file:///test').uri,
+      throwsFormatException,
+    );
+  });
+
+  test(
+    'sends a real HTTP request and keeps a 422 response inspectable',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final requestSeen = server.first.then((request) async {
+        final body = await utf8.decoder.bind(request).join();
+        request.response
+          ..statusCode = 422
+          ..headers.contentType = ContentType.json
+          ..headers.set('x-request-id', 'fixture-1')
+          ..write('{"error":"Invalid item"}');
+        await request.response.close();
+        return (
+          request.method,
+          request.uri.queryParametersAll,
+          request.headers.value('x-fixture'),
+          body,
+        );
+      });
+
+      final transport = IoRequestTransport(
+        createClient: () => _RealHttp().createHttpClient(null),
+      );
+      final operation = transport.start(
+        RequestData(
+          method: 'POST',
+          url: 'http://127.0.0.1:${server.port}/items?tag=one',
+          params: const [Field('tag', 'two')],
+          headers: const [Field('x-fixture', 'yes')],
+          body: '{"name":""}',
+        ),
+      );
+      addTearDown(operation.cancel);
+      final response = await operation.response;
+      final (method, params, header, body) = await requestSeen;
+      expect(method, 'POST');
+      expect(params['tag'], ['one', 'two']);
+      expect(header, 'yes');
+      expect(body, '{"name":""}');
+      expect(response.status, 422);
+      expect(response.isJson, isTrue);
+      expect(response.body, contains('"error": "Invalid item"'));
+      expect(
+        response.headers.any(
+          (entry) => entry.name == 'x-request-id' && entry.value == 'fixture-1',
+        ),
+        isTrue,
+      );
+    },
+  );
+
+  test(
+    'loads the existing workspace file format and preserves its data',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'req-vex-format-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File('${directory.path}/workspace.json');
+      const request = {
+        'method': 'POST',
+        'url': 'https://example.test/items',
+        'params': [
+          ['tag', 'one'],
+          ['tag', 'two'],
+        ],
+        'headers': [
+          ['x-fixture', 'yes'],
+        ],
+        'body': '{"name":"Example"}',
+      };
+      final existing = {
+        'collections': [
+          {
+            'id': 'collection-id',
+            'name': 'Catalog',
+            'requests': [
+              {'id': 'request-id', 'name': 'Create item', 'request': request},
+            ],
+          },
+        ],
+        'history': [
+          {'request': request, 'at': '2026-12-01T00:00:00.000Z', 'status': 422},
+          {
+            'request': request,
+            'at': '2026-11-30T00:00:00.000Z',
+            'status': null,
+          },
+        ],
+      };
+      await file.writeAsString(jsonEncode(existing));
+      final repository = JsonWorkspaceRepository(() async => file);
+      final loaded = await repository.load();
+      expect(
+        loaded.collections.single.requests.single.request.params.last.value,
+        'two',
+      );
+      expect(loaded.history.first.status, 422);
+      expect(loaded.history.last.status, isNull);
+      await repository.save(loaded);
+      expect(jsonDecode(await file.readAsString()), existing);
+    },
+  );
+
+  testWidgets('edits, saves and reopens a request across workspace layouts', (
+    tester,
+  ) async {
+    final directory = Directory.systemTemp.createTempSync('req-vex-test-');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    const storage = MethodChannel('req_vex/storage');
+    if (Platform.isMacOS) {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        storage,
+        (_) async => directory.path,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          storage,
+          null,
+        ),
+      );
+    }
+
+    await loadScreenshotFonts(tester);
+    final boundary = GlobalKey();
+    await setSizeAndPump(tester, const Size(1270, 760));
+    await tester.pumpWidget(RepaintBoundary(key: boundary, child: createApp()));
+    await pumpUntil(
+      tester,
+      () => tester.widget<VexButton>(button('New collection')).onPress != null,
+    );
+    expect(
+      tester.getTopLeft(button('Params')).dy,
+      tester.getTopLeft(button('Body').first).dy,
+    );
+    expect(find.text('No response yet'), findsOneWidget);
+    final footer = find.byType(WorkspaceFooter);
+    final sendShortcut = find.text('⌘+Enter');
+    expect(find.text('Local workspace'), findsOneWidget);
+    expect(sendShortcut, findsOneWidget);
+    expect(tester.getBottomLeft(footer).dy, 760);
+    expect(tester.getTopRight(sendShortcut).dx, greaterThan(1246));
+
+    await tester.tap(button('HTTP method, GET'));
+    await tester.pumpAndSettle();
+    await tester.tap(button('POST'));
+    await tester.pumpAndSettle();
+    await enter(tester, 'Request URL', 'https://example.test/items?tag=one');
+
+    await tester.tap(button('Add parameter'));
+    await tester.pumpAndSettle();
+    await enter(tester, 'parameter 1 key', 'tag');
+    await enter(tester, 'parameter 1 value', 'two');
+
+    await tester.tap(button('Body').first);
+    await tester.pumpAndSettle();
+    await enter(tester, 'Raw request body', '{"name":"Example"}');
+    await tester.tap(button('Save request'));
+    await tester.pumpAndSettle();
+    await enter(tester, 'Request name', 'Create item');
+    await enter(tester, 'New collection name', 'Catalog');
+    await tester.tap(button('Save'));
+    await tester.pumpAndSettle();
+    final localFile = File('${directory.path}/Req Vex/workspace.json');
+    await pumpUntil(tester, localFile.existsSync);
+    final saved =
+        jsonDecode(localFile.readAsStringSync()) as Map<String, dynamic>;
+    expect(
+      saved['collections'][0]['requests'][0]['request']['body'],
+      '{"name":"Example"}',
+    );
+
+    expect(button('Open Create item'), findsOneWidget);
+    await tester.tap(button('Close Create item'));
+    await tester.pumpAndSettle();
+    await tester.tap(button('Open Create item'));
+    await tester.pumpAndSettle();
+    final url = tester.widget<VexInput>(input('Request URL'));
+    expect(url.controller.text, 'https://example.test/items?tag=one');
+    expect(
+      tester.widget<VexInput>(input('parameter 1 value')).controller.text,
+      'two',
+    );
+    expect(button('HTTP method, POST'), findsOneWidget);
+
+    expect(tester.widget<VexButton>(button('Workspace')).selected, isTrue);
+    await tester.tap(button('History'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<VexButton>(button('History')).selected, isTrue);
+    expect(input('Filter history'), findsOneWidget);
+    expect(button('Open Create item'), findsNothing);
+    await tester.tap(button('Workspace'));
+    await tester.pumpAndSettle();
+    expect(button('Open Create item'), findsOneWidget);
+    await capture(tester, boundary, 'workspace-wide');
+
+    await setSizeAndPump(tester, const Size(600, 520));
+    expect(input('Filter collections'), findsNothing);
+    await tester.tap(button('History'));
+    await tester.pumpAndSettle();
+    expect(input('Filter history'), findsOneWidget);
+    await tester.tap(button('Workspace'));
+    await tester.pumpAndSettle();
+    expect(input('Filter collections'), findsOneWidget);
+    await capture(tester, boundary, 'workspace-narrow-sidebar');
+    await tester.tap(button('Open Create item'));
+    await tester.pumpAndSettle();
+    expect(input('Filter collections'), findsNothing);
+
+    expect(button('Response'), findsOneWidget);
+    await tester.tap(button('Response'));
+    await tester.pumpAndSettle();
+    expect(find.text('No response yet'), findsOneWidget);
+    expect(sendShortcut, findsOneWidget);
+    expect(tester.getBottomLeft(footer).dy, 520);
+    expect(tester.getTopRight(sendShortcut).dx, greaterThan(576));
+    expect(tester.takeException(), isNull);
+    await capture(tester, boundary, 'workspace-narrow');
+
+    await tester.tap(button('Close Create item'));
+    await tester.pumpAndSettle();
+    expect(find.text('Local workspace'), findsOneWidget);
+    expect(sendShortcut, findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, skip: !Platform.isMacOS);
+
+  testWidgets('shows response status and measurements in a narrow pane', (
+    tester,
+  ) async {
+    await loadScreenshotFonts(tester);
+    await setSizeAndPump(tester, const Size(320, 420));
+    final boundary = GlobalKey();
+    final tab = RequestTab(const RequestData())
+      ..response = const ResponseData(
+        status: 200,
+        reason: 'OK',
+        elapsed: Duration(milliseconds: 148),
+        bytes: 72,
+        body:
+            '{\n  "id": "item_42",\n  "name": "Field notebook",\n  "in_stock": true\n}',
+        headers: [Field('Content-Type', 'application/json')],
+        truncated: false,
+        isJson: true,
+      );
+    addTearDown(tab.dispose);
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: boundary,
+        child: WidgetsApp(
+          color: const Color(0xFFFFFFFF),
+          debugShowCheckedModeBanner: false,
+          builder: (_, _) => StatefulBuilder(
+            builder: (context, setState) => ResponsePanel(
+              tab: tab,
+              onSelect: (index) => setState(() => tab.responseSection = index),
+              onCopy: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('200 OK'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('200 OK')).style?.color,
+      VexTheme.success,
+    );
+    expect(find.text('148 ms'), findsOneWidget);
+    expect(find.text('72 B'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await capture(tester, boundary, 'response-narrow');
+
+    await tester.tap(button('Headers'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FieldTable), findsOneWidget);
+    expect(find.text('Content-Type'), findsOneWidget);
+    expect(find.text('application/json'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Value')).dx,
+      tester.getTopLeft(find.text('application/json')).dx,
+    );
+    expect(tester.takeException(), isNull);
+    await capture(tester, boundary, 'response-headers');
+  });
+}
+
+Future<void> loadScreenshotFonts(WidgetTester tester) async {
+  if (!Platform.environment.containsKey('REQ_VEX_SCREENSHOTS')) return;
+  await tester.runAsync(() async {
+    if (Platform.isMacOS) {
+      for (final (file, family) in [
+        ('HelveticaNeue.ttc', 'Helvetica Neue'),
+        ('Menlo.ttc', 'Menlo'),
+      ]) {
+        await ui.loadFontFromList(
+          await File('/System/Library/Fonts/$file').readAsBytes(),
+          fontFamily: family,
+        );
+      }
+    }
+    final icons = FontLoader('packages/lucide_icons_flutter/Lucide300')
+      ..addFont(
+        rootBundle.load(
+          'packages/lucide_icons_flutter/assets/build_font/LucideVariable-w300.ttf',
+        ),
+      );
+    await icons.load();
+  });
+}
+
+Future<void> pumpUntil(WidgetTester tester, bool Function() ready) async {
+  for (var attempt = 0; attempt < 50 && !ready(); attempt++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pumpAndSettle();
+  }
+  expect(ready(), isTrue);
+}
+
+Future<void> setSizeAndPump(WidgetTester tester, Size size) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  await tester.pumpAndSettle();
+}
+
+Future<void> capture(WidgetTester tester, GlobalKey key, String name) async {
+  final destination = Platform.environment['REQ_VEX_SCREENSHOTS'];
+  if (destination == null) return;
+  await tester.runAsync(() async {
+    final boundary =
+        key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = await boundary.toImage();
+    try {
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      await File(
+        '$destination/$name.png',
+      ).writeAsBytes(bytes!.buffer.asUint8List());
+    } finally {
+      image.dispose();
+    }
+  });
+}
+
+class _RealHttp extends HttpOverrides {}

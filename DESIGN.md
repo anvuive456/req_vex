@@ -1,0 +1,40 @@
+# Req Vex
+
+The desktop Workspace uses cool gray surfaces with cobalt for the primary action and active controls. The request editor is white. The response surface is lightly tinted so the two panes remain easy to distinguish when both contain dense data.
+
+## Color
+
+| Role | Value | Use |
+| --- | --- | --- |
+| Shell | `#252D37` | Navigation tooltips and overlays |
+| Rail | `#EDF0F3` | Sidebar, tab strip, and table headings |
+| Canvas | `#F7F8FA` | Icon rail, composer, and response surface |
+| Paper | `#FFFFFF` | Request editor, inputs, and dialogs |
+| Ink | `#202833` | Primary text |
+| Subtle | `#52606D` | Secondary text, HTTP methods, and glyphs |
+| Border | `#D4DAE2` | Surface and control boundaries |
+| Table border | `#B9C4D1` | Outer frame of Params and Headers tables |
+| Accent | `#2C519B` | Send, focus, and in-progress status |
+| Accent hover / press | `#244687` / `#1D3971` | Primary button feedback |
+| Selection | `#E5ECF9` | Active controls and selected requests |
+| Success | `#24674F` | HTTP 2xx responses |
+| Warning | `#81520E` | Redirects, unsaved changes, and truncation |
+| Error | `#9C3D32` | Connection failures and HTTP errors |
+
+HTTP methods use neutral monospace labels. The response status strip uses text alongside semantic color and keeps the code, elapsed time, and preview size visible while the body or headers scroll.
+
+## Type and controls
+
+Use Helvetica Neue on macOS and Segoe UI on Windows for interface text. Use Menlo or Consolas for URLs, methods, code, and measurements. Labels are 11–13 px, panel headings are 16 px, and dialog headings are 18 px.
+
+`VexTheme` owns colors, text styles, and control dimensions. `VexButton` and `VexInput` use an 8 px radius. Interface icons use Lucide's 300-weight set at 16 px. Buttons show hover, selection, and keyboard focus. Inputs use a cobalt focus border and a pale blue selection fill. Button backgrounds, labels, icons, and focus borders use the same 140 ms ease-out and respect reduced-motion settings.
+
+## Workspace layout
+
+A 48 px icon rail switches between Workspace and History. The adjacent sidebar shows the selected section, with method labels aligned in a fixed-width column. The active request tab groups its method, title, and close button on one surface. The tab strip and composer sit above the work area. Request and Response have a 12 px draggable divider with arrow-key support. Each pane keeps its own content controls and scroll area. Before a request is sent, the Response pane shows a short prompt where the result will appear. The status strip appears when a request is sent.
+
+The panes switch to Request and Response tabs when the work area is narrower than 680 px. Below 760 px overall, selecting Workspace or History opens its sidebar over the work area.
+
+The footer shows the local workspace label and the platform-specific Send shortcut when a request is available. Storage errors appear immediately above the footer.
+
+Params and Headers use framed tables with a fixed header, column dividers, and row separators. Editable cells keep a cobalt border while focused.

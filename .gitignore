@@ -1,0 +1,25 @@
+# Flutter and Dart generated files
+/.dart_tool/
+/.flutter-plugins
+/.flutter-plugins-dependencies
+/.packages
+/.pub/
+/.pub-cache/
+/build/
+/coverage/
+
+# Local SDK, IDE, and design-tool state
+/.fvm/
+/.idea/
+*.iml
+/.impeccable/
+.DS_Store
+
+# Local configuration and signing material
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.jks
+*.keystore
