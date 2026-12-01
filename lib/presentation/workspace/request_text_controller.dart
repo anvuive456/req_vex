@@ -1,18 +1,10 @@
 import 'package:flutter/widgets.dart';
 
 import '../../application/collection_request_context.dart';
-import '../controls/code_syntax.dart';
 import '../theme/vex_theme.dart';
 
 class RequestTextController extends TextEditingController {
-  RequestTextController(String text, {this._language}) : super(text: text);
-
-  CodeLanguage? _language;
-  set language(CodeLanguage? next) {
-    if (_language == next) return;
-    _language = next;
-    notifyListeners();
-  }
+  RequestTextController(String text) : super(text: text);
 
   @override
   TextSpan buildTextSpan({
@@ -25,15 +17,6 @@ class RequestTextController extends TextEditingController {
         context: context,
         style: style,
         withComposing: true,
-      );
-    }
-    final syntax = _language;
-    if (syntax != null) {
-      return CodeSyntax.highlight(
-        text,
-        syntax,
-        style: style,
-        variables: syntax == CodeLanguage.json,
       );
     }
     final spans = <TextSpan>[];

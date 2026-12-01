@@ -8,6 +8,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:re_editor/re_editor.dart';
+import 'package:req_vex/application/collection_request_context.dart';
 import 'package:req_vex/application/request_failure.dart';
 import 'package:req_vex/application/request_failure_kind.dart';
 import 'package:req_vex/main.dart';
@@ -16,9 +18,11 @@ import 'package:req_vex/data/json_workspace_repository.dart';
 import 'package:req_vex/domain/field.dart';
 import 'package:req_vex/domain/request_data.dart';
 import 'package:req_vex/domain/response_data.dart';
+import 'package:req_vex/presentation/controls/syntax_editor.dart';
 import 'package:req_vex/presentation/controls/vex_button.dart';
 import 'package:req_vex/presentation/controls/vex_input.dart';
 import 'package:req_vex/presentation/controls/code_text_field.dart';
+import 'package:req_vex/presentation/theme/code_editor_theme.dart';
 import 'package:req_vex/presentation/theme/vex_theme.dart';
 import 'package:req_vex/presentation/workspace/field_table.dart';
 import 'package:req_vex/presentation/workspace/request_panel.dart';
@@ -26,7 +30,9 @@ import 'package:req_vex/presentation/workspace/request_tab.dart';
 import 'package:req_vex/presentation/workspace/response_html_preview.dart';
 import 'package:req_vex/presentation/workspace/response_panel.dart';
 import 'package:req_vex/presentation/workspace/windows_webview_scroll.dart';
+import 'package:req_vex/presentation/workspace/splitter.dart';
 import 'package:req_vex/presentation/workspace/workspace_footer.dart';
+import 'package:req_vex/presentation/workspace/workspace_sidebar.dart';
 
 Finder button(String label) => find.byWidgetPredicate(
   (widget) => widget is VexButton && widget.label == label,
@@ -35,7 +41,8 @@ Finder button(String label) => find.byWidgetPredicate(
 Finder input(String label) => find.byWidgetPredicate(
   (widget) =>
       (widget is VexInput && widget.label == label) ||
-      (widget is CodeTextField && widget.label == label),
+      (widget is CodeTextField && widget.label == label) ||
+      (widget is SyntaxEditor && widget.label == label),
 );
 
 Future<void> enter(WidgetTester tester, String label, String text) async {
@@ -45,6 +52,42 @@ Future<void> enter(WidgetTester tester, String label, String text) async {
   );
   await tester.tap(editor);
   await tester.enterText(editor, text);
+  await tester.pumpAndSettle();
+}
+
+Future<void> typeCode(WidgetTester tester, String text) async {
+  final state =
+      tester.testTextInput.log
+              .lastWhere((call) => call.method == 'TextInput.setEditingState')
+              .arguments
+          as Map;
+  final offset = state['selectionBase'] as int;
+  final end = offset + text.length;
+  await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+    SystemChannels.textInput.name,
+    const JSONMethodCodec().encodeMethodCall(
+      MethodCall('TextInputClient.updateEditingStateWithDeltas', [
+        -1,
+        {
+          'deltas': [
+            {
+              'oldText': state['text'],
+              'deltaText': text,
+              'deltaStart': offset,
+              'deltaEnd': state['selectionExtent'],
+              'selectionBase': end,
+              'selectionExtent': end,
+              'selectionAffinity': 'TextAffinity.downstream',
+              'selectionIsDirectional': false,
+              'composingBase': -1,
+              'composingExtent': -1,
+            },
+          ],
+        },
+      ]),
+    ),
+    (_) {},
+  );
   await tester.pumpAndSettle();
 }
 
@@ -140,23 +183,33 @@ void main() {
       RequestBodyMode mode, {
       String body = '',
     }) async {
-      final result = await transport
-          .start(
-            RequestData(
-              method: 'POST',
-              url: url,
-              bodyMode: mode,
-              body: body,
-              bodyFields: fields,
-            ),
-          )
-          .response;
+      final request = CollectionRequestContext.resolve(
+        RequestData(
+          method: 'POST',
+          url: url,
+          bodyMode: mode,
+          body: body,
+          bodyFields: fields,
+        ),
+        const [],
+      );
+      final result = await transport.start(request).response;
       return jsonDecode(result.rawBody) as Map<String, dynamic>;
     }
 
     expect(await send(RequestBodyMode.json, body: '{"ok":true}'), {
       'type': 'application/json',
       'body': '{"ok":true}',
+    });
+    final commented = await send(
+      RequestBodyMode.json,
+      body:
+          '{\n// {{ignored}}\n"url": "https://example.test/*keep*/" /* drop */\n}',
+    );
+    expect(commented['body'], isNot(contains('ignored')));
+    expect(commented['body'], isNot(contains('drop')));
+    expect(jsonDecode(commented['body'] as String), {
+      'url': 'https://example.test/*keep*/',
     });
     await expectLater(
       send(RequestBodyMode.json, body: 'invalid'),
@@ -197,6 +250,346 @@ void main() {
     );
   });
 
+  testWidgets('renders distinct JavaScript and JSON token colors', (
+    tester,
+  ) async {
+    await loadScreenshotFonts(tester);
+    await setSizeAndPump(tester, const Size(960, 330));
+    final script = TextEditingController(
+      text:
+          'const count = 42;\nconsole.log("ready", count);\n// A response is ready.\nconsole.log(variables.token, variables.shared);',
+    );
+    final json = TextEditingController(
+      text:
+          '{\n  "status": "ready",\n  "count": 42,\n  "active": true,\n  "token": "{{token}}",\n  "shared": "{{shared}}"\n}',
+    );
+    addTearDown(script.dispose);
+    addTearDown(json.dispose);
+    final boundary = GlobalKey();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: boundary,
+        child: WidgetsApp(
+          color: VexTheme.paper,
+          debugShowCheckedModeBanner: false,
+          pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+            settings: settings,
+            pageBuilder: (context, _, _) => builder(context),
+          ),
+          home: ColoredBox(
+            color: VexTheme.paper,
+            child: Row(
+              children: [
+                Expanded(
+                  child: SyntaxEditor(
+                    controller: script,
+                    language: CodeLanguage.javascript,
+                    label: 'JavaScript request script',
+                    environmentVariables: const {'token'},
+                    lineNumbers: true,
+                  ),
+                ),
+                const SizedBox(
+                  width: 1,
+                  child: ColoredBox(color: VexTheme.line),
+                ),
+                Expanded(
+                  child: SyntaxEditor(
+                    controller: json,
+                    language: CodeLanguage.json,
+                    label: 'JSON body',
+                    lineNumbers: true,
+                    variables: const {'token': 'demo', 'shared': 'common'},
+                    environmentVariables: const {'token'},
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    TextStyle? styleAt(CodeLanguage language, int line, int offset) {
+      final gutter = tester.widget<DefaultCodeLineNumber>(
+        find.descendant(
+          of: find.byWidgetPredicate(
+            (widget) => widget is SyntaxEditor && widget.language == language,
+          ),
+          matching: find.byType(DefaultCodeLineNumber),
+        ),
+      );
+      final paragraph = gutter.notifier.value?.paragraphs.elementAtOrNull(line);
+      final position = paragraph?.getOffset(TextPosition(offset: offset));
+      return position == null
+          ? null
+          : paragraph!.getSpanForPosition(position)?.style;
+    }
+
+    Color? colorAt(CodeLanguage language, int line, int offset) =>
+        styleAt(language, line, offset)?.color;
+
+    await pumpUntil(
+      tester,
+      () =>
+          colorAt(CodeLanguage.javascript, 1, 14) ==
+              CodeEditorTheme.string.color &&
+          colorAt(CodeLanguage.json, 1, 15) == CodeEditorTheme.string.color &&
+          colorAt(CodeLanguage.javascript, 0, 8) ==
+              CodeEditorTheme.variable.color,
+    );
+    expect(
+      colorAt(CodeLanguage.javascript, 0, 2),
+      CodeEditorTheme.keyword.color,
+    );
+    expect(
+      colorAt(CodeLanguage.javascript, 1, 2),
+      CodeEditorTheme.builtIn.color,
+    );
+    expect(
+      colorAt(CodeLanguage.javascript, 1, 9),
+      CodeEditorTheme.function.color,
+    );
+    expect(
+      colorAt(CodeLanguage.javascript, 2, 5),
+      CodeEditorTheme.comment.color,
+    );
+    expect(colorAt(CodeLanguage.json, 1, 5), CodeEditorTheme.key.color);
+    expect(colorAt(CodeLanguage.json, 2, 12), CodeEditorTheme.number.color);
+    expect(colorAt(CodeLanguage.json, 3, 13), CodeEditorTheme.literal.color);
+    expect(
+      colorAt(CodeLanguage.javascript, 1, 23),
+      CodeEditorTheme.variable.color,
+    );
+    expect(
+      colorAt(CodeLanguage.json, 4, 16),
+      CodeEditorTheme.placeholder.color,
+    );
+    expect(styleAt(CodeLanguage.javascript, 0, 8)?.fontStyle, isNull);
+    expect(
+      styleAt(CodeLanguage.javascript, 3, 23)?.fontStyle,
+      FontStyle.italic,
+    );
+    expect(styleAt(CodeLanguage.javascript, 3, 40)?.fontStyle, isNull);
+    expect(styleAt(CodeLanguage.json, 4, 16)?.fontStyle, FontStyle.italic);
+    expect(styleAt(CodeLanguage.json, 5, 18)?.fontStyle, isNull);
+    await capture(tester, boundary, 'code-editor-theme');
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
+
+  testWidgets('edits scripts and formats JSON with variable suggestions', (
+    tester,
+  ) async {
+    final tab = RequestTab(const RequestData(bodyMode: RequestBodyMode.json))
+      ..requestSection = 3;
+    addTearDown(tab.dispose);
+    var edits = 0;
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: VexTheme.paper,
+        pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+          settings: settings,
+          pageBuilder: (context, _, _) => builder(context),
+        ),
+        home: StatefulBuilder(
+          builder: (context, setState) => RequestPanel(
+            tab: tab,
+            variables: const {'item.id': '42'},
+            environmentVariables: const {'item.id'},
+            onSelect: (index) => setState(() => tab.requestSection = index),
+            onEdited: () => edits++,
+            onAddField: (_) {},
+            onRemoveField: (_, _) {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Write a JavaScript request script'), findsOneWidget);
+    final editor = find.byType(CodeEditor);
+    expect(tester.widget<CodeEditor>(editor).style!.codeTheme!.languages.keys, [
+      'javascript',
+    ]);
+    expect(find.byType(DefaultCodeLineNumber), findsOneWidget);
+    await tester.tapAt(tester.getTopLeft(editor) + const Offset(72, 18));
+    await tester.pumpAndSettle();
+    await typeCode(tester, "const message = 'hello';\n// draft");
+    expect(tab.data.script, "const message = 'hello';\n// draft");
+    expect(edits, 1);
+
+    final scriptController = tester.widget<CodeEditor>(editor).controller!;
+    scriptController.selectAll();
+    await tester.pump();
+    await typeCode(tester, 'console.l("")');
+    scriptController.selection = const CodeLineSelection.collapsed(
+      index: 0,
+      offset: 9,
+    );
+    await tester.pump();
+    await typeCode(tester, 'o');
+    expect(button('log'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(tab.data.script, 'console.log("")');
+
+    tab.script.text = '// draft\nconst total =';
+    await tester.pump(const Duration(milliseconds: 300));
+    final scriptDiagnostic = find.textContaining('JavaScript syntax');
+    await pumpUntil(tester, () => scriptDiagnostic.evaluate().isNotEmpty);
+    expect(find.textContaining('Line 2, column 14'), findsOneWidget);
+    tab.script.text = 'const total = 42;';
+    await tester.pump();
+    expect(scriptDiagnostic, findsNothing);
+
+    await tester.tap(button('Body'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CodeEditor>(editor).style!.codeTheme!.languages.keys, [
+      'json',
+    ]);
+    await tester.tapAt(tester.getTopLeft(editor) + const Offset(72, 18));
+    await tester.pumpAndSettle();
+    await typeCode(tester, '{"id":{{it');
+    expect(button('item.id, 42'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(tab.data.body, '{"id":{{item.id}}');
+    await typeCode(tester, '}');
+    await tester.tap(button('Format JSON'));
+    await tester.pumpAndSettle();
+    expect(tab.data.body, '{\n  "id": {{item.id}}\n}');
+    expect(tester.widget<CodeEditor>(editor).controller!.text, tab.data.body);
+
+    final gutter = tester.widget<DefaultCodeLineNumber>(
+      find.byType(DefaultCodeLineNumber),
+    );
+    final line = gutter.notifier.value!.paragraphs.singleWhere(
+      (paragraph) => paragraph.index == 1,
+    );
+    final variableOffset = line.getOffset(const TextPosition(offset: 12))!;
+    final span = line.getSpanForPosition(variableOffset) as TextSpan;
+    expect(span.text, '{{item.id}}');
+    expect(span.style?.color, CodeEditorTheme.placeholder.color);
+    expect(span.style?.fontStyle, FontStyle.italic);
+    expect(
+      span.style?.backgroundColor,
+      CodeEditorTheme.placeholder.backgroundColor,
+    );
+
+    await tester.tapAt(tester.getTopLeft(editor) + const Offset(72, 18));
+    await tester.pumpAndSettle();
+    final controller = tester.widget<CodeEditor>(editor).controller!;
+    controller.selectAll();
+    await tester.pumpAndSettle();
+    await typeCode(tester, '{"ok":true}');
+    expect(tab.data.body, '{\n  "ok": true\n}');
+    expect(controller.text, tab.data.body);
+    tab.body.text = '{\n  "id": {{item.id}},\n  "active": }\n}';
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('Line 3, column 13'), findsOneWidget);
+    tab.body.text = '{\n  "id": {{item.id}},\n  "active": true\n}';
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('Line 3, column 13'), findsNothing);
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
+
+  testWidgets('folds and comments JavaScript and JSON drafts', (tester) async {
+    const script = 'if (true) {\n  // A comment with }\n  run();\n}';
+    const json = '{\n  "id": 42,\n  "active": true\n}';
+    final tab = RequestTab(
+      const RequestData(
+        script: script,
+        body: json,
+        bodyMode: RequestBodyMode.json,
+      ),
+    )..requestSection = 3;
+    addTearDown(tab.dispose);
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: VexTheme.paper,
+        pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+          settings: settings,
+          pageBuilder: (context, _, _) => builder(context),
+        ),
+        home: StatefulBuilder(
+          builder: (_, setState) => RequestPanel(
+            tab: tab,
+            variables: const {},
+            onSelect: (index) => setState(() => tab.requestSection = index),
+            onEdited: () {},
+            onAddField: (_) {},
+            onRemoveField: (_, _) {},
+          ),
+        ),
+      ),
+    );
+    final editor = find.byType(CodeEditor);
+    final gutter = find.byType(DefaultCodeChunkIndicator);
+    Future<void> toggleFold() async {
+      final bounds = tester.getRect(gutter);
+      await tester.tapAt(Offset(bounds.center.dx, bounds.top + 6));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> toggleComment({bool block = false}) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      if (block) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.slash);
+      if (block) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> checkFold(TextEditingController draft, String source) async {
+      final code = tester.widget<CodeEditor>(editor).controller!;
+      final chunks = tester
+          .widget<DefaultCodeChunkIndicator>(gutter)
+          .controller;
+      await pumpUntil(tester, () => chunks.canCollapse(0));
+      await toggleFold();
+      expect(code.codeLines.length, 2);
+      expect(draft.text, source);
+      code.selection = const CodeLineSelection.collapsed(index: 1, offset: 0);
+      await tester.pumpAndSettle();
+      expect(draft.selection.baseOffset, source.lastIndexOf('}'));
+      await toggleFold();
+      expect(code.codeLines.length, 4);
+      expect(draft.text, source);
+    }
+
+    Future<void> checkComment(
+      TextEditingController draft,
+      String source,
+      int line,
+    ) async {
+      await tester.tapAt(tester.getTopRight(gutter) + const Offset(14, 7));
+      await tester.pumpAndSettle();
+      final code = tester.widget<CodeEditor>(editor).controller!;
+      code.selection = CodeLineSelection.collapsed(index: line, offset: 2);
+      await tester.pumpAndSettle();
+      await toggleComment();
+      expect(draft.text.split('\n')[line], startsWith('  // '));
+      await toggleComment();
+      expect(draft.text, source);
+    }
+
+    await checkFold(tab.script, script);
+    await checkComment(tab.script, script, 2);
+    final scriptController = tester.widget<CodeEditor>(editor).controller!;
+    scriptController.selection = const CodeLineSelection(
+      baseIndex: 2,
+      baseOffset: 2,
+      extentIndex: 2,
+      extentOffset: 8,
+    );
+    await tester.pump();
+    await toggleComment(block: true);
+    expect(tab.script.text, contains('/* run(); */'));
+    await toggleComment(block: true);
+    expect(tab.script.text, script);
+    await tester.tap(button('Body'));
+    await tester.pumpAndSettle();
+    await checkFold(tab.body, json);
+    await checkComment(tab.body, json, 1);
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
+
   testWidgets('request body numbers follow source lines across soft wraps', (
     tester,
   ) async {
@@ -221,18 +614,16 @@ void main() {
         ),
       ),
     );
-    await enter(tester, 'JSON request body', '"${'x' * 70}"\n{}\n');
+    tab.body.text = '"${'x' * 70}"\n{}\n';
+    await tester.pumpAndSettle();
     final gutter = find.descendant(
       of: input('JSON request body'),
-      matching: find.byWidgetPredicate(
-        (w) => w is CustomPaint && w.painter != null,
-      ),
+      matching: find.byType(DefaultCodeLineNumber),
     );
     final canvas = TestRecordingCanvas();
     tester
-        .widget<CustomPaint>(gutter)
-        .painter!
-        .paint(canvas, tester.getSize(gutter));
+        .renderObject<RenderBox>(gutter)
+        .paint(TestRecordingPaintingContext(canvas), Offset.zero);
     final positions = [
       for (final call in canvas.invocations)
         if (call.invocation.memberName == #drawParagraph)
@@ -457,9 +848,9 @@ void main() {
     final footer = find.byType(WorkspaceFooter);
     expect(find.text('Local workspace'), findsOneWidget);
     expect(tester.getBottomLeft(footer).dy, 760);
-    expect(button('Hide Request pane'), findsOneWidget);
+    expect(button('Hide sidebar'), findsOneWidget);
     expect(button('Hide Response pane'), findsOneWidget);
-    expect(tester.getSize(button('Hide Request pane')), const Size(24, 24));
+    expect(tester.getSize(button('Hide sidebar')), const Size(24, 24));
     expect(tester.getSize(button('Hide Response pane')), const Size(24, 24));
     expect(find.text('⌘+Enter'), findsNothing);
 
@@ -526,27 +917,48 @@ void main() {
     expect(button('Open Create item'), findsOneWidget);
     await capture(tester, boundary, 'workspace-wide');
 
+    final sidebar = find.byType(WorkspaceSidebar);
+    final sidebarDivider = find.byWidgetPredicate(
+      (widget) => widget is Splitter && widget.label == 'Resize sidebar',
+    );
+    final originalSidebarWidth = tester.getSize(sidebar).width;
+    await tester.drag(sidebarDivider, const Offset(80, 0));
+    await tester.pumpAndSettle();
+    final resizedSidebarWidth = tester.getSize(sidebar).width;
+    expect(resizedSidebarWidth, greaterThan(originalSidebarWidth));
+    await capture(tester, boundary, 'workspace-wide-resized');
+
     final responsePane = find.byType(ResponsePanel);
     final splitWidth = tester.getSize(responsePane).width;
-    await tester.tap(button('Hide Request pane'));
+    for (final label in ['Hide sidebar', 'Hide Response pane']) {
+      expect(tester.widget<VexButton>(button(label)).selected, isFalse);
+    }
+    await tester.tap(button('Hide sidebar'));
     await tester.pumpAndSettle();
-    expect(requestPane, findsNothing);
+    expect(sidebar, findsNothing);
+    expect(requestPane, findsOneWidget);
     expect(tester.getSize(responsePane).width, greaterThan(splitWidth));
     await tester.tap(button('Hide Response pane'));
     await tester.pumpAndSettle();
     expect(responsePane, findsNothing);
-    expect(find.text('Both panes are hidden'), findsOneWidget);
-    await tester.tap(button('Show Request pane'));
-    await tester.pumpAndSettle();
     expect(requestPane, findsOneWidget);
     expect(
       tester.widget<VexInput>(input('parameter 1 value')).controller.text,
       'two',
     );
+    await tester.tap(button('Show sidebar'));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(sidebar).width, resizedSidebarWidth);
     await tester.tap(button('Show Response pane'));
     await tester.pumpAndSettle();
     expect(tester.getSize(responsePane).width, splitWidth);
 
+    await setSizeAndPump(tester, const Size(760, 520));
+    await tester.drag(sidebarDivider, const Offset(200, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(sidebar).width, lessThanOrEqualTo(340));
+    expect(tester.getSize(input('Request URL')).width, greaterThan(60));
+    expect(tester.takeException(), isNull);
     await setSizeAndPump(tester, const Size(600, 520));
     expect(input('Filter collections'), findsNothing);
     await tester.tap(button('History'));
@@ -565,11 +977,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No response yet'), findsOneWidget);
     expect(tester.getBottomLeft(footer).dy, 520);
-    await tester.tap(button('Hide Request pane'));
+    await tester.tap(button('Show sidebar'));
+    await tester.pumpAndSettle();
+    final compactSidebarWidth = tester.getSize(sidebar).width;
+    await tester.drag(sidebarDivider, const Offset(-60, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(sidebar).width, lessThan(compactSidebarWidth));
+    await tester.tap(button('Hide sidebar'));
+    await tester.pumpAndSettle();
+    expect(sidebar, findsNothing);
+    expect(responsePane, findsOneWidget);
+
+    await tester.tap(button('Request'));
+    await tester.pumpAndSettle();
+    await tester.tap(button('Hide Response pane'));
     await tester.pumpAndSettle();
     expect(button('Response'), findsNothing);
-    expect(responsePane, findsOneWidget);
-    await tester.tap(button('Show Request pane'));
+    expect(requestPane, findsOneWidget);
+    await tester.tap(button('Show Response pane'));
     await tester.pumpAndSettle();
     expect(button('Response'), findsOneWidget);
     expect(requestPane, findsOneWidget);
@@ -579,10 +1004,7 @@ void main() {
     await tester.tap(button('Close Create item'));
     await tester.pumpAndSettle();
     expect(find.text('Local workspace'), findsOneWidget);
-    expect(
-      tester.widget<VexButton>(button('Hide Request pane')).onPress,
-      isNull,
-    );
+    expect(tester.widget<VexButton>(button('Show sidebar')).onPress, isNotNull);
     expect(
       tester.widget<VexButton>(button('Hide Response pane')).onPress,
       isNull,
@@ -642,12 +1064,13 @@ void main() {
     expect(tester.takeException(), isNull);
     await capture(tester, boundary, 'response-narrow');
 
-    final source = find.byType(EditableText);
-    final field = tester.widget<EditableText>(source);
+    final source = find.byType(CodeEditor);
+    final field = tester.widget<CodeEditor>(source);
     expect(field.readOnly, isTrue);
     expect(button('Copy response'), findsNothing);
+    expect(field.wordWrap, isFalse);
     final horizontal = find.descendant(
-      of: find.byType(CodeTextField),
+      of: source,
       matching: find.byWidgetPredicate(
         (widget) =>
             widget is Scrollable && widget.axisDirection == AxisDirection.right,
@@ -657,18 +1080,26 @@ void main() {
       tester.state<ScrollableState>(horizontal).position.maxScrollExtent,
       greaterThan(0),
     );
-    final origin = tester.getTopLeft(source) + const Offset(5, 8);
+    final gutter = find.byType(DefaultCodeLineNumber);
+    final origin = tester.getTopRight(gutter) + const Offset(26, 6);
     final mouse = await tester.startGesture(
       origin,
       kind: PointerDeviceKind.mouse,
     );
-    await mouse.moveBy(const Offset(70, 18));
+    await mouse.moveBy(const Offset(25, 20));
+    await mouse.moveBy(const Offset(45, 25));
     await mouse.up();
     await tester.pumpAndSettle();
-    expect(
-      field.controller.selection.textInside(field.controller.text),
-      contains('\n'),
-    );
+    expect(field.controller!.selectedText, contains('\n'));
+    final folds = find.byType(DefaultCodeChunkIndicator);
+    final chunks = tester.widget<DefaultCodeChunkIndicator>(folds).controller;
+    await pumpUntil(tester, () => chunks.canCollapse(0));
+    final foldBounds = tester.getRect(folds);
+    await tester.tapAt(Offset(foldBounds.center.dx, foldBounds.top + 6));
+    await tester.pumpAndSettle();
+    expect(field.controller!.codeLines.length, 2);
+    expect(field.controller!.text, tab.response!.body);
+
     Future<void> chooseFormat(String current, String next) async {
       await tester.tap(button('Response body format, $current'));
       await tester.pumpAndSettle();
@@ -681,7 +1112,7 @@ void main() {
     expect(find.text(tab.response!.rawBody), findsOneWidget);
     await chooseFormat('Raw', 'JSON');
     expect(
-      tester.widget<EditableText>(source).controller.text,
+      tester.widget<CodeEditor>(source).controller!.text,
       tab.response!.body,
     );
 
@@ -708,7 +1139,7 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     await capture(tester, boundary, 'response-headers');
-  });
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
 }
 
 Future<void> loadScreenshotFonts(WidgetTester tester) async {

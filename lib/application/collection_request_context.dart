@@ -4,16 +4,33 @@ import '../domain/collection_settings.dart';
 import '../domain/field.dart';
 import '../domain/request_collection.dart';
 import '../domain/request_data.dart';
+import 'json_request_body.dart';
+
+typedef RequestVariables = ({
+  Map<String, String> values,
+  Set<String> environmentNames,
+});
 
 class CollectionRequestContext {
   static final placeholder = RegExp(r'\{\{\s*([\w.-]+)\s*\}\}');
 
-  static Map<String, String> variablesFor(List<RequestCollection> path) => {
-    for (final node in path) ...{
-      ...node.settings.variables,
-      ...?node.settings.environments[node.settings.activeEnvironment],
-    },
-  };
+  static Map<String, String> variablesFor(List<RequestCollection> path) =>
+      variableContextFor(path).values;
+
+  static RequestVariables variableContextFor(List<RequestCollection> path) {
+    final values = <String, String>{};
+    final environmentNames = <String>{};
+    for (final node in path) {
+      final settings = node.settings;
+      values.addAll(settings.variables);
+      environmentNames.removeAll(settings.variables.keys);
+      final environment = settings.environments[settings.activeEnvironment];
+      if (environment == null) continue;
+      values.addAll(environment);
+      environmentNames.addAll(environment.keys);
+    }
+    return (values: values, environmentNames: environmentNames);
+  }
 
   static RequestData resolve(
     RequestData request,
@@ -99,7 +116,13 @@ class CollectionRequestContext {
       url: url,
       params: params,
       headers: headers,
-      body: request.bodyMode.usesFields ? '' : resolve(request.body),
+      body: switch (request.bodyMode) {
+        RequestBodyMode.json => resolve(
+          JsonRequestBody.withoutComments(request.body),
+        ),
+        RequestBodyMode.raw => resolve(request.body),
+        _ => '',
+      },
       script: request.script,
       bodyMode: request.bodyMode,
       bodyFields: [

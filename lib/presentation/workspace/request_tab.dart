@@ -1,7 +1,8 @@
+import 'package:flutter/widgets.dart';
+
 import '../../application/request_transport.dart';
 import '../../domain/request_data.dart';
 import '../../domain/response_data.dart';
-import '../controls/code_syntax.dart';
 import 'field_editor.dart';
 import 'request_text_controller.dart';
 import 'response_body_format.dart';
@@ -15,17 +16,9 @@ class RequestTab implements WorkspaceTab {
     this.historyCollectionId,
   }) : method = data.method,
        url = RequestTextController(data.url),
-       script = RequestTextController(
-         data.script,
-         language: CodeLanguage.javascript,
-       ),
-       body = RequestTextController(
-         data.body,
-         language: data.bodyMode == RequestBodyMode.json
-             ? CodeLanguage.json
-             : null,
-       ),
-       _requestBodyMode = data.bodyMode,
+       script = TextEditingController(text: data.script),
+       body = RequestTextController(data.body),
+       requestBodyMode = data.bodyMode,
        bodyFields = data.bodyFields.map(RequestBodyFieldEditor.new).toList(),
        params = data.params.map(FieldEditor.request).toList(),
        headers = data.headers.map(FieldEditor.request).toList();
@@ -36,13 +29,9 @@ class RequestTab implements WorkspaceTab {
   final String? historyCollectionId;
   final RequestTextController url;
   final RequestTextController body;
-  final RequestTextController script;
-  RequestBodyMode _requestBodyMode;
-  RequestBodyMode get requestBodyMode => _requestBodyMode;
-  set requestBodyMode(RequestBodyMode mode) {
-    _requestBodyMode = mode;
-    body.language = mode == RequestBodyMode.json ? CodeLanguage.json : null;
-  }
+  final TextEditingController script;
+  final scriptOutput = <String>[];
+  RequestBodyMode requestBodyMode;
 
   final List<RequestBodyFieldEditor> bodyFields;
   final List<FieldEditor> params;

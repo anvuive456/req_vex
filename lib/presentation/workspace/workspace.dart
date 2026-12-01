@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../application/collection_import/collection_import.dart';
+import '../../application/request_script.dart';
 import '../../application/request_transport.dart';
 import '../../application/workspace_repository.dart';
 import '../../domain/request_collection.dart';
@@ -23,6 +24,7 @@ import 'request_panel.dart';
 import 'request_tab.dart';
 import 'response_panel.dart';
 import 'request_work_area.dart';
+import 'splitter.dart';
 import 'storage_notice.dart';
 import 'workspace_footer.dart';
 import 'workspace_sidebar.dart';
@@ -37,12 +39,14 @@ class Workspace extends StatefulWidget {
     required this.repository,
     required this.transport,
     required this.importer,
+    required this.scriptRunner,
     super.key,
   });
 
   final WorkspaceRepository repository;
   final RequestTransport transport;
   final CollectionImporter importer;
+  final RequestScriptRunner scriptRunner;
 
   @override
   State<Workspace> createState() => _WorkspaceState();

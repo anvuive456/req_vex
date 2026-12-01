@@ -1,6 +1,8 @@
 part of 'workspace.dart';
 
 class _WorkspaceState extends State<Workspace> {
+  static const _navigationWidth = 48.0;
+
   late final WorkspaceViewModel _model;
 
   @override
@@ -10,6 +12,7 @@ class _WorkspaceState extends State<Workspace> {
       widget.repository,
       widget.transport,
       widget.importer,
+      widget.scriptRunner,
     );
     unawaited(_model.openStore());
   }
@@ -185,14 +188,14 @@ class _WorkspaceState extends State<Workspace> {
         label: label,
         glyph: icon,
         selected:
-            (!compact || _model.narrowSidebarOpen) &&
+            _model.sidebarVisible(compact: compact) &&
             _model.showHistory == history,
         onPress: () => _model.navigate(history: history, compact: compact),
       );
     }
 
     return Container(
-      width: 48,
+      width: _navigationWidth,
       decoration: const BoxDecoration(
         color: VexTheme.canvas,
         border: Border(right: BorderSide(color: VexTheme.line)),
@@ -215,26 +218,38 @@ class _WorkspaceState extends State<Workspace> {
     );
   }
 
-  Widget _sidebar() => WorkspaceSidebar(
-    model: _model,
-    onNewCollection: _newCollection,
-    onNewFolder: _newFolder,
-    onImportCollection: _importCollection,
-    onClearHistory: _clearHistory,
-    onDeleteCollection: _deleteCollection,
-    onDeleteSaved: _deleteSaved,
+  Widget _sidebar(double width, ValueChanged<double> onResize) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      SizedBox(
+        width: width,
+        child: WorkspaceSidebar(
+          model: _model,
+          onNewCollection: _newCollection,
+          onNewFolder: _newFolder,
+          onImportCollection: _importCollection,
+          onClearHistory: _clearHistory,
+          onDeleteCollection: _deleteCollection,
+          onDeleteSaved: _deleteSaved,
+        ),
+      ),
+      Splitter(label: 'Resize sidebar', onMove: onResize),
+    ],
   );
 
-  Widget _requestPanel(RequestTab tab, Map<String, String> variables) =>
-      RequestPanel(
-        onAddField: (fields) => _model.addField(tab, fields),
-        onRemoveField: (fields, field) =>
-            _model.removeField(tab, fields, field),
-        tab: tab,
-        variables: variables,
-        onSelect: (index) => _model.selectRequestSection(tab, index),
-        onEdited: () => _model.edit(tab),
-      );
+  Widget _requestPanel(
+    RequestTab tab,
+    Map<String, String> variables,
+    Set<String> environmentVariables,
+  ) => RequestPanel(
+    onAddField: (fields) => _model.addField(tab, fields),
+    onRemoveField: (fields, field) => _model.removeField(tab, fields, field),
+    tab: tab,
+    variables: variables,
+    environmentVariables: environmentVariables,
+    onSelect: (index) => _model.selectRequestSection(tab, index),
+    onEdited: () => _model.edit(tab),
+  );
 
   Widget _responsePanel(RequestTab tab) => ResponsePanel(
     tab: tab,
@@ -291,7 +306,7 @@ class _WorkspaceState extends State<Workspace> {
   );
 
   Widget _requestContent(RequestTab tab) {
-    final variables = _model.requestVariables(tab);
+    final (values: variables, :environmentNames) = _model.requestVariables(tab);
     return Column(
       key: ObjectKey(tab),
       children: [
@@ -306,9 +321,8 @@ class _WorkspaceState extends State<Workspace> {
         ),
         Expanded(
           child: RequestWorkArea(
-            request: _requestPanel(tab, variables),
+            request: _requestPanel(tab, variables, environmentNames),
             response: _responsePanel(tab),
-            requestVisible: _model.requestVisible,
             responseVisible: _model.responseVisible,
             showResponse: tab.showResponse,
             split: _model.split,
@@ -363,6 +377,26 @@ class _WorkspaceState extends State<Workspace> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final compact = constraints.maxWidth < 760;
+              final sidebarVisible = _model.sidebarVisible(compact: compact);
+              final remainingWidth = compact ? 24 : 360;
+              final maxSidebarWidth =
+                  (constraints.maxWidth -
+                          _navigationWidth -
+                          Splitter.width -
+                          remainingWidth)
+                      .clamp(0.0, 420.0);
+              final minSidebarWidth = 180.0.clamp(0.0, maxSidebarWidth);
+              double limitWidth(double width) =>
+                  width.clamp(minSidebarWidth, maxSidebarWidth);
+              final sidebarWidth = limitWidth(_model.sidebarWidth);
+              final sidebar = sidebarVisible
+                  ? _sidebar(
+                      sidebarWidth,
+                      (delta) => _model.changeSidebarWidth(
+                        limitWidth(limitWidth(_model.sidebarWidth) + delta),
+                      ),
+                    )
+                  : null;
               return Column(
                 children: [
                   Expanded(
@@ -370,13 +404,13 @@ class _WorkspaceState extends State<Workspace> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _navigation(compact: compact),
-                        if (!compact) SizedBox(width: 240, child: _sidebar()),
+                        if (!compact && sidebar != null) sidebar,
                         Expanded(
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
                               _main(active, tab),
-                              if (compact && _model.narrowSidebarOpen) ...[
+                              if (compact && sidebar != null) ...[
                                 Positioned.fill(
                                   child: GestureDetector(
                                     onTap: _model.dismissSidebar,
@@ -389,8 +423,7 @@ class _WorkspaceState extends State<Workspace> {
                                   left: 0,
                                   top: 0,
                                   bottom: 0,
-                                  width: 240,
-                                  child: _sidebar(),
+                                  child: sidebar,
                                 ),
                               ],
                             ],
@@ -405,14 +438,13 @@ class _WorkspaceState extends State<Workspace> {
                       retry: _model.persist,
                     ),
                   WorkspaceFooter(
-                    requestVisible: _model.requestVisible,
+                    sidebarVisible: sidebarVisible,
                     responseVisible: _model.responseVisible,
-                    onToggleRequest: tab == null
-                        ? null
-                        : () => _model.toggleRequest(tab),
+                    onToggleSidebar: () =>
+                        _model.toggleSidebar(compact: compact),
                     onToggleResponse: tab == null
                         ? null
-                        : () => _model.toggleResponse(tab),
+                        : _model.toggleResponse,
                   ),
                 ],
               );

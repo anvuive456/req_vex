@@ -6,13 +6,13 @@ import '../../domain/request_data.dart';
 import '../controls/choose_menu.dart';
 import '../controls/code_text_field.dart';
 import '../controls/json_body_formatter.dart';
+import '../controls/syntax_editor.dart';
 import '../controls/vex_button.dart';
 import '../controls/vex_input.dart';
 import '../theme/vex_theme.dart';
 import 'empty_panel.dart';
 import 'field_editor.dart';
 import 'field_table.dart';
-import 'panel_heading.dart';
 import 'request_body_file_cell.dart';
 import 'request_tab.dart';
 import 'section_tabs.dart';
@@ -22,6 +22,7 @@ class RequestPanel extends StatelessWidget {
     super.key,
     required this.tab,
     required this.variables,
+    this.environmentVariables = const {},
     required this.onSelect,
     required this.onEdited,
     required this.onAddField,
@@ -31,6 +32,7 @@ class RequestPanel extends StatelessWidget {
 
   final RequestTab tab;
   final Map<String, String> variables;
+  final Set<String> environmentVariables;
   final ValueChanged<int> onSelect;
   final VoidCallback onEdited;
   final ValueChanged<List<FieldEditor>> onAddField;
@@ -56,9 +58,8 @@ class RequestPanel extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const PanelHeading(title: 'Request'),
         SectionTabs(
-          labels: const ['Params', 'Headers', 'Body', 'Scripts'],
+          labels: const ['Params', 'Headers', 'Body', 'Script'],
           selected: tab.requestSection,
           onSelect: onSelect,
         ),
@@ -78,17 +79,54 @@ class RequestPanel extends StatelessWidget {
               emptyTitle: 'No headers',
               emptyDetail: 'Add a header when your API requires one',
             ),
-            3 => CodeTextField(
-              controller: tab.script,
-              label: 'JavaScript request script',
-              hint: 'JavaScript',
-              onChanged: onEdited,
-            ),
+            3 => _script(),
             _ => _body(),
           },
         ),
       ],
     ),
+  );
+
+  Widget _script() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Expanded(
+        flex: 3,
+        child: SyntaxEditor(
+          key: ObjectKey(tab.script),
+          controller: tab.script,
+          language: CodeLanguage.javascript,
+          environmentVariables: environmentVariables,
+          label: 'JavaScript request script',
+          hint: 'Write a JavaScript request script',
+          lineNumbers: true,
+          onChanged: onEdited,
+        ),
+      ),
+      if (tab.scriptOutput.isNotEmpty)
+        Flexible(
+          child: Container(
+            decoration: const BoxDecoration(
+              color: VexTheme.canvas,
+              border: Border(top: BorderSide(color: VexTheme.line)),
+            ),
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              shrinkWrap: true,
+              children: [
+                Text(
+                  'Script output',
+                  style: VexTheme.text(weight: FontWeight.w600),
+                ),
+                Text(
+                  tab.scriptOutput.join('\n'),
+                  style: VexTheme.text(code: true, size: 12),
+                ),
+              ],
+            ),
+          ),
+        ),
+    ],
   );
 
   Widget _body() {
@@ -110,12 +148,22 @@ class RequestPanel extends StatelessWidget {
               emptyDetail: 'Add a key and value to send a form field',
             ),
           )
+        else if (mode == RequestBodyMode.json)
+          SyntaxEditor(
+            key: ObjectKey(tab.body),
+            controller: tab.body,
+            language: CodeLanguage.json,
+            environmentVariables: environmentVariables,
+            lineNumbers: true,
+            variables: variables,
+            label: '$label request body',
+            hint: '$label request body',
+            bottomInset: dropdownSpace,
+            onChanged: onEdited,
+          )
         else
           CodeTextField(
             controller: tab.body,
-            inputFormatters: mode == RequestBodyMode.json
-                ? const [JsonBodyFormatter()]
-                : null,
             lineNumbers: true,
             variables: variables,
             label: '$label request body',

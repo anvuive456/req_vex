@@ -43,11 +43,8 @@ class WorkspaceSidebar extends StatelessWidget {
     final snapshot = model.snapshot;
     final showHistory = model.showHistory;
     final storageError = model.storageError;
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: VexTheme.rail,
-        border: Border(right: BorderSide(color: VexTheme.line)),
-      ),
+    return ColoredBox(
+      color: VexTheme.rail,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

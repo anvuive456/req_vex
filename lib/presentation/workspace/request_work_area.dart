@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import 'empty_panel.dart';
 import 'section_tabs.dart';
 import 'splitter.dart';
 
@@ -8,7 +7,6 @@ class RequestWorkArea extends StatelessWidget {
   const RequestWorkArea({
     required this.request,
     required this.response,
-    required this.requestVisible,
     required this.responseVisible,
     required this.showResponse,
     required this.split,
@@ -19,7 +17,6 @@ class RequestWorkArea extends StatelessWidget {
 
   final Widget request;
   final Widget response;
-  final bool requestVisible;
   final bool responseVisible;
   final bool showResponse;
   final double split;
@@ -27,45 +24,45 @@ class RequestWorkArea extends StatelessWidget {
   final ValueChanged<double> onSplitChanged;
 
   @override
-  Widget build(BuildContext context) {
-    if (!requestVisible && !responseVisible) {
-      return const EmptyPanel(
-        title: 'Both panes are hidden',
-        detail: 'Select Request or Response in the footer',
-      );
-    }
-    if (!requestVisible) return response;
-    if (!responseVisible) return request;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth < 680) {
-          return Column(
-            children: [
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      if (constraints.maxWidth < 680) {
+        return Column(
+          children: [
+            if (responseVisible)
               SectionTabs(
                 labels: const ['Request', 'Response'],
                 selected: showResponse ? 1 : 0,
                 onSelect: onPaneSelected,
               ),
-              Expanded(child: showResponse ? response : request),
-            ],
-          );
-        }
-        final available = constraints.maxWidth - 12;
-        final minimum = 296 / available;
-        final visibleSplit = split.clamp(minimum, 1 - minimum);
-        return Row(
-          children: [
-            SizedBox(width: available * visibleSplit, child: request),
+            Expanded(
+              child: responseVisible && showResponse ? response : request,
+            ),
+          ],
+        );
+      }
+
+      final available =
+          constraints.maxWidth - (responseVisible ? Splitter.width : 0);
+      final minimum = 296 / available;
+      final visibleSplit = split.clamp(minimum, 1 - minimum);
+      return Row(
+        children: [
+          SizedBox(
+            width: responseVisible ? available * visibleSplit : available,
+            child: request,
+          ),
+          if (responseVisible) ...[
             Splitter(
+              label: 'Resize request and response panes',
               onMove: (delta) => onSplitChanged(
                 (visibleSplit + delta / available).clamp(minimum, 1 - minimum),
               ),
             ),
             Expanded(child: response),
           ],
-        );
-      },
-    );
-  }
+        ],
+      );
+    },
+  );
 }

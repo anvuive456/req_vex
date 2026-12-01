@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:re_editor/re_editor.dart';
 
 import '../theme/vex_theme.dart';
 import 'vex_button.dart';
@@ -11,20 +12,25 @@ class VariableSuggestions extends StatefulWidget {
     super.key,
     required this.controller,
     required this.focus,
-    required this.editable,
+    this.editable,
     required this.variables,
     required this.multiline,
     required this.onChanged,
-    required this.child,
-  });
+    this.child,
+    this.editorBuilder,
+    this.caretRect,
+  }) : assert(child != null || editorBuilder != null);
 
   final TextEditingController controller;
   final FocusNode focus;
-  final GlobalKey<EditableTextState> editable;
+  final GlobalKey<EditableTextState>? editable;
   final Map<String, String> variables;
   final bool multiline;
   final VoidCallback? onChanged;
-  final Widget child;
+  final Widget? child;
+  final Rect? Function()? caretRect;
+  final Widget Function(BuildContext context, bool showingSuggestions)?
+  editorBuilder;
 
   @override
   State<VariableSuggestions> createState() => _VariableSuggestionsState();
@@ -137,7 +143,7 @@ class _VariableSuggestionsState extends State<VariableSuggestions> {
                   setState(() => _dismissed = value),
             },
           },
-          child: child!,
+          child: child ?? widget.editorBuilder!(context, options.isNotEmpty),
         ),
       );
     },
@@ -161,16 +167,21 @@ class _VariableSuggestionsState extends State<VariableSuggestions> {
       layout.childSize.width,
       layout.childSize.height,
     );
-    final editable = widget.editable.currentState;
+    if (widget.editorBuilder != null) {
+      anchor = Rect.fromLTWH(origin.dx + 12, origin.dy + 12, 0, 16);
+    }
+    final editable = widget.editable?.currentState;
+    Rect? caret = widget.caretRect?.call();
     if (widget.multiline && editable != null) {
       final render = editable.renderEditable;
-      final caret = render.getLocalRectForCaret(
-        widget.controller.selection.extent,
-      );
-      final editorOrigin = render.localToGlobal(Offset.zero);
+      caret = render
+          .getLocalRectForCaret(widget.controller.selection.extent)
+          .shift(render.localToGlobal(Offset.zero));
+    }
+    if (caret != null) {
       final fieldOrigin = (this.context.findRenderObject()! as RenderBox)
           .localToGlobal(Offset.zero);
-      anchor = caret.shift(editorOrigin - fieldOrigin + origin);
+      anchor = caret.shift(origin - fieldOrigin);
     }
     final desiredHeight = math.min(options.length, 6) * _rowHeight + 2;
     final below = math.max(0.0, overlay.height - anchor.bottom - 4);
@@ -179,62 +190,65 @@ class _VariableSuggestionsState extends State<VariableSuggestions> {
     final height = math.min(desiredHeight, opensAbove ? above : below);
     final left = anchor.left.clamp(0.0, overlay.width - width);
     final top = opensAbove ? anchor.top - height - 4 : anchor.bottom + 4;
+    final menu = TextFieldTapRegion(
+      child: ExcludeFocus(
+        child: Container(
+          padding: const EdgeInsets.all(1),
+          decoration: BoxDecoration(
+            color: VexTheme.paper,
+            border: Border.all(color: VexTheme.line),
+            borderRadius: BorderRadius.circular(VexTheme.controlRadius),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x22000000),
+                blurRadius: 8,
+                offset: Offset(0, 2),
+              ),
+            ],
+          ),
+          child: ListView.builder(
+            controller: _scroll,
+            primary: false,
+            padding: EdgeInsets.zero,
+            itemExtent: _rowHeight,
+            itemCount: options.length,
+            itemBuilder: (_, index) {
+              final option = options[index];
+              return VexButton(
+                label: '${option.key}, ${option.value}',
+                selected: index == _selected,
+                onPress: () => _insert(match, option.key),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(option.key)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        option.value,
+                        textAlign: TextAlign.right,
+                        style: VexTheme.text(
+                          code: true,
+                          size: 12,
+                          color: VexTheme.subtle,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
     return Positioned(
       left: left,
       top: top,
       width: width,
       height: height,
-      child: TextFieldTapRegion(
-        child: ExcludeFocus(
-          child: Container(
-            padding: const EdgeInsets.all(1),
-            decoration: BoxDecoration(
-              color: VexTheme.paper,
-              border: Border.all(color: VexTheme.line),
-              borderRadius: BorderRadius.circular(VexTheme.controlRadius),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x22000000),
-                  blurRadius: 8,
-                  offset: Offset(0, 2),
-                ),
-              ],
-            ),
-            child: ListView.builder(
-              controller: _scroll,
-              primary: false,
-              padding: EdgeInsets.zero,
-              itemExtent: _rowHeight,
-              itemCount: options.length,
-              itemBuilder: (_, index) {
-                final option = options[index];
-                return VexButton(
-                  label: '${option.key}, ${option.value}',
-                  selected: index == _selected,
-                  onPress: () => _insert(match, option.key),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text(option.key)),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          option.value,
-                          textAlign: TextAlign.right,
-                          style: VexTheme.text(
-                            code: true,
-                            size: 12,
-                            color: VexTheme.subtle,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-      ),
+      child: widget.editorBuilder == null
+          ? menu
+          : CodeEditorTapRegion(child: menu),
     );
   }
 }

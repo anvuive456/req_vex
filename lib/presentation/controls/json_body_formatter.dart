@@ -3,47 +3,71 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 
 import '../../application/collection_request_context.dart';
+import '../../application/json_request_body.dart';
 
 class JsonBodyFormatter extends TextInputFormatter {
   const JsonBodyFormatter();
 
   static final _tokens = RegExp(
-    r'"(?:\\.|[^"\\])*"|'
+    '${JsonRequestBody.stringAndCommentPattern}|'
     '${CollectionRequestContext.placeholder.pattern}|'
-    r'[^\s{}\[\],:"]+|[^\s]',
+    r'[^\s{}\[\],:"/]+|[^\s]',
   );
 
-  static String? format(String source) {
-    final tokens = _tokens
-        .allMatches(source)
-        .map((match) => match[0]!)
-        .toList();
+  static Iterable<RegExpMatch> tokens(String source) =>
+      _tokens.allMatches(source);
+
+  static final _nonLineBreak = RegExp(r'[^\r\n]');
+
+  static FormatException? syntaxError(String source, {bool variables = true}) {
     try {
-      // Validate the draft without resolving variables or re-encoding its values.
-      jsonDecode(
-        source.replaceAllMapped(_tokens, (match) {
-          final token = match[0]!;
-          return token.startsWith('{{') ? '"variable"' : token;
-        }),
-      );
-    } on FormatException {
+      final body = JsonRequestBody.withoutComments(source);
+      if (body.isEmpty && source.isNotEmpty) return null;
+      final draft = variables
+          ? body.replaceAllMapped(_tokens, (match) {
+              final token = match[0]!;
+              if (!token.startsWith('{{')) return token;
+              // Keep parser offsets aligned with the draft.
+              return '""${token.substring(2).replaceAll(_nonLineBreak, ' ')}';
+            })
+          : body;
+      jsonDecode(draft);
       return null;
+    } on FormatException catch (error) {
+      return error;
     }
+  }
+
+  static String? format(String source) {
+    if (syntaxError(source) != null) return null;
     final output = StringBuffer();
     var depth = 0;
     var previous = '';
+    var afterComment = false;
     void newLine() => output.write('\n${'  ' * depth}');
-    for (final token in tokens) {
+    for (final match in tokens(source)) {
+      final token = match[0]!;
+      if (JsonRequestBody.isComment(token)) {
+        if (output.isNotEmpty) newLine();
+        output.write(token);
+        afterComment = true;
+        continue;
+      }
       if (token == '}' || token == ']') {
         depth--;
-        if (previous != '{' && previous != '[') newLine();
-      } else if (previous == '{' || previous == '[' || previous == ',') {
+        if (afterComment || (previous != '{' && previous != '[')) newLine();
+      } else if (afterComment ||
+          previous == '{' ||
+          previous == '[' ||
+          previous == ',') {
         newLine();
+      } else if (previous == ':') {
+        output.write(' ');
       }
       output.write(token);
-      if (token == ':') output.write(' ');
       if (token == '{' || token == '[') depth++;
       previous = token;
+      afterComment = false;
     }
     return output.toString();
   }

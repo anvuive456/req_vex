@@ -7,6 +7,9 @@ import '../../domain/request_data.dart';
 class OpenApiCollectionDecoder {
   const OpenApiCollectionDecoder();
 
+  static const _missing = Object();
+  static const _prettyJson = JsonEncoder.withIndent('  ');
+
   ImportedCollection decode(Object? document, {Uri? location}) {
     if (document is! Map ||
         document['openapi'] is! String ||
@@ -144,26 +147,10 @@ class OpenApiCollectionDecoder {
     }
 
     final requestBody = _resolve(operation['requestBody'], document);
-    final content = _object(requestBody['content']);
-    final mediaType =
-        content.keys
-            .whereType<String>()
-            .where(
-              (type) => type == 'application/json' || type.endsWith('+json'),
-            )
-            .firstOrNull ??
-        (content.containsKey('text/plain') ? 'text/plain' : null);
-    var body = '';
-    if (mediaType != null) {
-      final sample = _sample(_object(content[mediaType]), document);
-      if (sample != null) {
-        body = mediaType == 'text/plain'
-            ? sample.toString()
-            : jsonEncode(sample);
-      }
-      if (!headers.any((field) => field.name.toLowerCase() == 'content-type')) {
-        headers.add(Field('Content-Type', mediaType));
-      }
+    final body = _body(_object(requestBody['content']), document);
+    if (body != null &&
+        !headers.any((field) => field.name.toLowerCase() == 'content-type')) {
+      headers.add(Field('Content-Type', body.mediaType));
     }
 
     return RequestData(
@@ -171,12 +158,203 @@ class OpenApiCollectionDecoder {
       url: '$base$path',
       params: query,
       headers: headers,
-      body: body,
-      bodyMode: mediaType != null && mediaType != 'text/plain'
-          ? RequestBodyMode.json
-          : RequestBodyMode.raw,
+      body: body?.text ?? '',
+      bodyMode: body?.mode ?? RequestBodyMode.raw,
+      bodyFields: body?.fields ?? const [],
     );
   }
+
+  _ImportedBody? _body(Map content, Map document) {
+    final mediaTypes = content.keys.whereType<String>().toList();
+    RequestBodyMode bodyMode(String mediaType) {
+      final type = mediaType.split(';').first.trim().toLowerCase();
+      return switch (type) {
+        'application/json' => RequestBodyMode.json,
+        _ when type.endsWith('+json') => RequestBodyMode.json,
+        'application/x-www-form-urlencoded' => RequestBodyMode.urlEncoded,
+        'multipart/form-data' => RequestBodyMode.formData,
+        _ => RequestBodyMode.raw,
+      };
+    }
+
+    final preferred = [
+      ...mediaTypes.where((type) => bodyMode(type) == RequestBodyMode.json),
+      for (final type in [
+        'text/plain',
+        'application/x-www-form-urlencoded',
+        'multipart/form-data',
+      ])
+        if (content.containsKey(type)) type,
+    ];
+    _ImportedBody? generatedBody;
+    _ImportedBody? emptyBody;
+    for (final mediaType in {...preferred, ...mediaTypes}) {
+      final mode = bodyMode(mediaType);
+      final item = _resolve(content[mediaType], document);
+      final example = _example(item, document);
+      final plainText =
+          mediaType.split(';').first.trim().toLowerCase() == 'text/plain';
+      final canGenerate = mode != RequestBodyMode.raw || plainText;
+      final schema = item['schema'];
+      final value = example != null
+          ? example.value
+          : canGenerate
+          ? _schemaSample(schema, document, Set<Map>.identity())
+          : _schemaExample(_resolve(schema, document));
+      if (identical(value, _missing)) {
+        if (canGenerate) emptyBody ??= _ImportedBody(mediaType, mode);
+        continue;
+      }
+      final body = _encodeBody(
+        mediaType,
+        mode,
+        value,
+        serialized: example?.serialized ?? false,
+        plainText: plainText,
+      );
+      if (body == null) continue;
+      if (example != null) return body;
+      generatedBody ??= body;
+    }
+    return generatedBody ?? emptyBody;
+  }
+
+  _ImportedBody? _encodeBody(
+    String mediaType,
+    RequestBodyMode mode,
+    Object? value, {
+    required bool serialized,
+    required bool plainText,
+  }) {
+    if (serialized) {
+      return _ImportedBody(
+        mediaType,
+        mode == RequestBodyMode.json ? mode : RequestBodyMode.raw,
+        text: value as String,
+      );
+    }
+    if (mode == RequestBodyMode.json) {
+      return _ImportedBody(mediaType, mode, text: _prettyJson.convert(value));
+    }
+    if (mode.usesFields && value is Map) {
+      return _ImportedBody(
+        mediaType,
+        mode,
+        fields: [
+          for (final entry in value.entries)
+            if (entry.key is String)
+              for (final field
+                  in entry.value is List ? entry.value as List : [entry.value])
+                RequestBodyField(entry.key as String, _sampleText(field)),
+        ],
+      );
+    }
+    if (value is String || plainText) {
+      return _ImportedBody(
+        mediaType,
+        RequestBodyMode.raw,
+        text: _sampleText(value),
+      );
+    }
+    return null;
+  }
+
+  ({Object? value, bool serialized})? _example(Map item, Map document) {
+    if (item.containsKey('example')) {
+      return (value: item['example'], serialized: false);
+    }
+    for (final entry in _object(item['examples']).values) {
+      final example = _resolve(entry, document);
+      if (example['serializedValue'] case final String value) {
+        return (value: value, serialized: true);
+      }
+      for (final key in ['dataValue', 'value']) {
+        if (example.containsKey(key)) {
+          return (value: example[key], serialized: false);
+        }
+      }
+    }
+    return null;
+  }
+
+  Object? _schemaSample(Object? value, Map document, Set<Map> ancestors) {
+    final schema = _resolve(value, document);
+    if (schema.isEmpty ||
+        schema['readOnly'] == true ||
+        !ancestors.add(schema)) {
+      return _missing;
+    }
+    try {
+      final example = _schemaExample(schema);
+      if (!identical(example, _missing)) return example;
+
+      for (final key in ['oneOf', 'anyOf']) {
+        for (final option in _list(schema[key])) {
+          final sample = _schemaSample(option, document, ancestors);
+          if (!identical(sample, _missing)) return sample;
+        }
+      }
+
+      final properties = _object(schema['properties']);
+      final combined = <String, Object?>{};
+      var hasObject = false;
+      for (final part in _list(schema['allOf'])) {
+        final sample = _schemaSample(part, document, ancestors);
+        if (sample is Map) {
+          hasObject = true;
+          for (final entry in sample.entries) {
+            if (entry.key is String) {
+              combined[entry.key as String] = entry.value;
+            }
+          }
+        }
+      }
+      for (final entry in properties.entries) {
+        if (entry.key is! String) continue;
+        final sample = _schemaSample(entry.value, document, ancestors);
+        if (!identical(sample, _missing)) {
+          combined[entry.key as String] = sample;
+        }
+      }
+      final types = schema['type'];
+      final type = types is List
+          ? types.where((type) => type != 'null').firstOrNull ??
+                types.firstOrNull
+          : types;
+      if (hasObject || properties.isNotEmpty || type == 'object') {
+        return combined;
+      }
+      if (type == 'array' || schema.containsKey('items')) {
+        final item = _schemaSample(schema['items'], document, ancestors);
+        return identical(item, _missing) || schema['maxItems'] == 0
+            ? []
+            : [item];
+      }
+      return switch (type) {
+        'string' => 'string',
+        'integer' || 'number' => 0,
+        'boolean' => false,
+        'null' => null,
+        _ => _missing,
+      };
+    } finally {
+      ancestors.remove(schema);
+    }
+  }
+
+  Object? _schemaExample(Map schema) {
+    if (schema.containsKey('example')) return schema['example'];
+    final examples = _list(schema['examples']);
+    if (examples.isNotEmpty) return examples.first;
+    if (schema.containsKey('const')) return schema['const'];
+    if (schema.containsKey('default')) return schema['default'];
+    final values = _list(schema['enum']);
+    if (values.isNotEmpty) return values.first;
+    return _missing;
+  }
+
+  String _sampleText(Object? value) =>
+      value is String ? value : jsonEncode(value);
 
   Object? _sample(Map item, Map document) {
     final example = _object(item['examples']).values.firstOrNull;
@@ -212,6 +390,20 @@ class OpenApiCollectionDecoder {
 
   Map _object(Object? value) => value is Map ? value : const {};
   List _list(Object? value) => value is List ? value : const [];
+}
+
+class _ImportedBody {
+  const _ImportedBody(
+    this.mediaType,
+    this.mode, {
+    this.text = '',
+    this.fields = const [],
+  });
+
+  final String mediaType;
+  final RequestBodyMode mode;
+  final String text;
+  final List<RequestBodyField> fields;
 }
 
 class _OpenApiFolder {

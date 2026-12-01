@@ -6,6 +6,7 @@ import '../../application/collection_import/collection_import.dart';
 import '../../application/collection_request_context.dart';
 import '../../application/request_failure.dart';
 import '../../application/request_failure_kind.dart';
+import '../../application/request_script.dart';
 import '../../application/request_transport.dart';
 import '../../application/workspace_repository.dart';
 import '../../application/workspace_session.dart';
@@ -22,11 +23,17 @@ import 'response_body_format.dart';
 import 'workspace_tab.dart';
 
 class WorkspaceViewModel extends ChangeNotifier {
-  WorkspaceViewModel(this._repository, this._transport, this._importer);
+  WorkspaceViewModel(
+    this._repository,
+    this._transport,
+    this._importer,
+    this._scriptRunner,
+  );
 
   final WorkspaceRepository _repository;
   final RequestTransport _transport;
   final CollectionImporter _importer;
+  final RequestScriptRunner _scriptRunner;
   final _tabs = <WorkspaceTab>[RequestTab(const RequestData())];
   final _expanded = <String>{};
   final search = TextEditingController();
@@ -37,10 +44,11 @@ class WorkspaceViewModel extends ChangeNotifier {
   bool _disposed = false;
   bool _showHistory = false;
   bool _narrowSidebarOpen = false;
-  bool _requestVisible = true;
+  bool _wideSidebarVisible = true;
   bool _responseVisible = true;
   int _active = 0;
   double _split = 0.5;
+  double _sidebarWidth = 240;
 
   List<WorkspaceTab> get tabs => List.unmodifiable(_tabs);
   WorkspaceTab? get activeTab => _tabs.elementAtOrNull(_active);
@@ -49,10 +57,11 @@ class WorkspaceViewModel extends ChangeNotifier {
   String? get storageError => _storageError;
   String? get writeError => _writeError;
   bool get showHistory => _showHistory;
-  bool get narrowSidebarOpen => _narrowSidebarOpen;
-  bool get requestVisible => _requestVisible;
+  bool sidebarVisible({required bool compact}) =>
+      compact ? _narrowSidebarOpen : _wideSidebarVisible;
   bool get responseVisible => _responseVisible;
   double get split => _split;
+  double get sidebarWidth => _sidebarWidth;
 
   String get _query => search.text.trim().toLowerCase();
   bool get isFiltering => _query.isNotEmpty;
@@ -108,7 +117,11 @@ class WorkspaceViewModel extends ChangeNotifier {
   void navigate({required bool history, required bool compact}) {
     if (_showHistory != history) search.clear();
     _showHistory = history;
-    _narrowSidebarOpen = compact;
+    if (compact) {
+      _narrowSidebarOpen = true;
+    } else {
+      _wideSidebarVisible = true;
+    }
     notifyListeners();
   }
 
@@ -304,15 +317,23 @@ class WorkspaceViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void toggleRequest(RequestTab tab) {
-    _requestVisible = !_requestVisible;
-    if (_requestVisible) tab.showResponse = false;
+  void toggleSidebar({required bool compact}) {
+    if (compact) {
+      _narrowSidebarOpen = !_narrowSidebarOpen;
+    } else {
+      _wideSidebarVisible = !_wideSidebarVisible;
+    }
     notifyListeners();
   }
 
-  void toggleResponse(RequestTab tab) {
+  void changeSidebarWidth(double width) {
+    if (_sidebarWidth == width) return;
+    _sidebarWidth = width;
+    notifyListeners();
+  }
+
+  void toggleResponse() {
     _responseVisible = !_responseVisible;
-    if (_responseVisible) tab.showResponse = true;
     notifyListeners();
   }
 
@@ -453,17 +474,19 @@ class WorkspaceViewModel extends ChangeNotifier {
     return path ?? const [];
   }
 
-  Map<String, String> requestVariables(RequestTab tab) =>
-      CollectionRequestContext.variablesFor(_requestCollectionPath(tab));
+  RequestVariables requestVariables(RequestTab tab) =>
+      CollectionRequestContext.variableContextFor(_requestCollectionPath(tab));
 
   Future<void> send(RequestTab tab) async {
     if (_disposed || !_tabs.contains(tab) || tab.operation != null) return;
     final original = tab.data;
+    final hasScript = original.script.trim().isNotEmpty;
+    tab.scriptOutput.clear();
     final path = _requestCollectionPath(tab);
     final RequestData data;
     try {
       data = CollectionRequestContext.resolve(original, path);
-      data.uri;
+      if (!hasScript) data.uri;
     } on FormatException catch (error) {
       tab.error = error.message;
       tab.response = null;
@@ -473,7 +496,19 @@ class WorkspaceViewModel extends ChangeNotifier {
     }
 
     final started = DateTime.now();
-    final operation = _transport.start(data);
+    final operation = hasScript
+        ? startScriptedRequest(
+            transport: _transport,
+            runner: _scriptRunner,
+            request: data,
+            variables: CollectionRequestContext.variablesFor(path),
+            onLog: (line) {
+              if (_disposed || !_tabs.contains(tab)) return;
+              tab.scriptOutput.add(line);
+              notifyListeners();
+            },
+          )
+        : _transport.start(data);
     tab.operation = operation;
     tab.response = null;
     tab.error = null;

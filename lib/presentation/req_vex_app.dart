@@ -1,9 +1,11 @@
 import 'package:flutter/widgets.dart';
 
 import '../application/collection_import/collection_import.dart';
+import '../application/request_script.dart';
 import '../application/request_transport.dart';
 import '../application/workspace_repository.dart';
 import '../data/collection_import/import_strategies.dart';
+import '../data/webview_request_script_runner.dart';
 import 'theme/vex_theme.dart';
 import 'workspace/workspace.dart';
 
@@ -12,12 +14,14 @@ class ReqVexApp extends StatelessWidget {
     required this.repository,
     required this.transport,
     this.importer = defaultCollectionImporter,
+    this.scriptRunner = const WebViewRequestScriptRunner(),
     super.key,
   });
 
   final WorkspaceRepository repository;
   final RequestTransport transport;
   final CollectionImporter importer;
+  final RequestScriptRunner scriptRunner;
 
   @override
   Widget build(BuildContext context) => WidgetsApp(
@@ -33,6 +37,7 @@ class ReqVexApp extends StatelessWidget {
       repository: repository,
       transport: transport,
       importer: importer,
+      scriptRunner: scriptRunner,
     ),
   );
 }

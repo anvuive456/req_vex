@@ -1,10 +1,10 @@
 import 'package:flutter/widgets.dart';
-import '../controls/code_text_field.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 
 import '../../domain/response_data.dart';
 import '../controls/choose_menu.dart';
-import '../controls/code_syntax.dart';
+import '../controls/code_text_field.dart';
+import '../controls/syntax_editor.dart';
 import '../controls/vex_button.dart';
 import '../theme/vex_theme.dart';
 import 'empty_panel.dart';
@@ -112,7 +112,7 @@ class _ResponseSource extends StatefulWidget {
 }
 
 class _ResponseSourceState extends State<_ResponseSource> {
-  late final controller = _ResponseController(widget.text, widget.json);
+  late final controller = TextEditingController(text: widget.text);
 
   @override
   void dispose() {
@@ -121,28 +121,19 @@ class _ResponseSourceState extends State<_ResponseSource> {
   }
 
   @override
-  Widget build(BuildContext context) => CodeTextField(
-    controller: controller,
-    label: 'Response body',
-    lineNumbers: true,
-    readOnly: true,
-    wrap: !widget.json,
-  );
-}
-
-class _ResponseController extends TextEditingController {
-  _ResponseController(String source, bool json)
-    : content = json
-          ? CodeSyntax.highlight(source, CodeLanguage.json)
-          : TextSpan(text: source),
-      super(text: source);
-
-  final TextSpan content;
-
-  @override
-  TextSpan buildTextSpan({
-    required BuildContext context,
-    TextStyle? style,
-    required bool withComposing,
-  }) => TextSpan(style: style, children: [content]);
+  Widget build(BuildContext context) => widget.json
+      ? SyntaxEditor(
+          controller: controller,
+          language: CodeLanguage.json,
+          label: 'Response body',
+          lineNumbers: true,
+          readOnly: true,
+          wrap: false,
+        )
+      : CodeTextField(
+          controller: controller,
+          label: 'Response body',
+          lineNumbers: true,
+          readOnly: true,
+        );
 }

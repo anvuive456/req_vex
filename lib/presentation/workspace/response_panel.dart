@@ -48,7 +48,6 @@ class ResponsePanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const PanelHeading(title: 'Response'),
           SectionTabs(
             labels: const ['Body', 'Headers'],
             selected: tab.responseSection,

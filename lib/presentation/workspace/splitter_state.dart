@@ -6,7 +6,7 @@ class _SplitterState extends State<Splitter> {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: 'Resize request and response panes',
+    label: widget.label,
     onIncrease: () => widget.onMove(24),
     onDecrease: () => widget.onMove(-24),
     child: CallbackShortcuts(
@@ -26,7 +26,7 @@ class _SplitterState extends State<Splitter> {
           child: ColoredBox(
             color: _focused || _highlight ? VexTheme.active : VexTheme.rail,
             child: SizedBox(
-              width: 12,
+              width: Splitter.width,
               height: double.infinity,
               child: Center(
                 child: Container(

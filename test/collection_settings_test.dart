@@ -24,6 +24,37 @@ import 'package:req_vex/presentation/workspace/request_panel.dart';
 import 'workspace_test.dart' show button, enter, input, setSizeAndPump;
 
 void main() {
+  test('tracks which effective variables come from the active environment', () {
+    final root = RequestCollection(
+      'root',
+      'Root',
+      [],
+      [],
+      const CollectionSettings(
+        variables: {'same': 'collection'},
+        environments: {
+          'dev': {'same': 'root dev', 'token': 'dev token', 'shadowed': 'old'},
+          'prod': {'prodOnly': 'other'},
+        },
+        activeEnvironment: 'dev',
+      ),
+    );
+    final folder = RequestCollection(
+      'folder',
+      'Folder',
+      [],
+      [],
+      const CollectionSettings(variables: {'shadowed': 'folder'}),
+    );
+    final result = CollectionRequestContext.variableContextFor([root, folder]);
+    expect(result.values, {
+      'same': 'root dev',
+      'token': 'dev token',
+      'shadowed': 'folder',
+    });
+    expect(result.environmentNames, {'same', 'token'});
+  });
+
   test('omits inherited auth with blank or undefined credentials', () {
     for (final auth in const [
       CollectionAuth(type: CollectionAuthType.bearer, value: ' '),

@@ -7,15 +7,15 @@ import '../theme/vex_theme.dart';
 class WorkspaceFooter extends StatelessWidget {
   const WorkspaceFooter({
     super.key,
-    required this.requestVisible,
+    required this.sidebarVisible,
     required this.responseVisible,
-    required this.onToggleRequest,
+    required this.onToggleSidebar,
     required this.onToggleResponse,
   });
 
-  final bool requestVisible;
+  final bool sidebarVisible;
   final bool responseVisible;
-  final VoidCallback? onToggleRequest;
+  final VoidCallback onToggleSidebar;
   final VoidCallback? onToggleResponse;
 
   @override
@@ -37,12 +37,11 @@ class WorkspaceFooter extends StatelessWidget {
           ),
         ),
         VexButton(
-          label: requestVisible ? 'Hide Request pane' : 'Show Request pane',
-          glyph: requestVisible
+          label: sidebarVisible ? 'Hide sidebar' : 'Show sidebar',
+          glyph: sidebarVisible
               ? LucideIcons300.panelLeftClose
               : LucideIcons300.panelLeftOpen,
-          selected: requestVisible && onToggleRequest != null,
-          onPress: onToggleRequest,
+          onPress: onToggleSidebar,
           height: 24,
           padding: const EdgeInsets.symmetric(horizontal: 3),
         ),
@@ -52,7 +51,6 @@ class WorkspaceFooter extends StatelessWidget {
           glyph: responseVisible
               ? LucideIcons300.panelRightClose
               : LucideIcons300.panelRightOpen,
-          selected: responseVisible && onToggleResponse != null,
           onPress: onToggleResponse,
           height: 24,
           padding: const EdgeInsets.symmetric(horizontal: 3),

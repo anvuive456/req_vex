@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:re_editor/re_editor.dart';
 import 'package:req_vex/application/workspace_repository.dart';
 import 'package:req_vex/application/workspace_snapshot.dart';
 import 'package:req_vex/data/io_request_transport.dart';
@@ -53,7 +54,10 @@ void main() {
     expect(rawRect.contains(dropdown.bottomLeft), isTrue);
     await enter(tester, 'Raw request body', '{"draft":true}');
     await select('Raw', 'JSON');
-    expect(find.text('{"draft":true}'), findsOneWidget);
+    expect(
+      tester.widget<CodeEditor>(find.byType(CodeEditor)).controller!.text,
+      '{"draft":true}',
+    );
     await select('JSON', 'Form Data');
     await press('Add body field');
     await enter(tester, 'body field 1 key', 'tag');

@@ -1,0 +1,110 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:; base-uri 'none'; form-action 'none'">
+<script>
+function scriptWorker() {
+  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+  for (const name of ['Worker', 'SharedWorker', 'BroadcastChannel', 'indexedDB', 'caches', 'navigator']) {
+    Object.defineProperty(self, name, { value: undefined });
+  }
+
+  self.addEventListener('message', ({ ports: [port] }) => {
+    const send = port.postMessage.bind(port);
+    const callbacks = [];
+    const logs = [];
+    const stringify = JSON.stringify.bind(JSON);
+    function logValue(value) {
+      if (typeof value === 'string') return value;
+      try {
+        return stringify(value) ?? String(value);
+      } catch (_) {
+        return String(value);
+      }
+    }
+    function log(level, values) {
+      if (logs.length >= 100) return;
+      const message = values.map(logValue).join(' ');
+      logs.push((level === 'log' ? message : level + ': ' + message).slice(0, 2048));
+    }
+    const scriptConsole = Object.freeze({
+      log: (...values) => log('log', values),
+      info: (...values) => log('info', values),
+      warn: (...values) => log('warn', values),
+      error: (...values) => log('error', values),
+      debug: (...values) => log('debug', values),
+    });
+
+    port.onmessage = async ({ data }) => {
+      try {
+        let request;
+        if (data.phase === 'before') {
+          request = data.request;
+          request.setHeader = (name, value) => {
+            const lower = String(name).toLowerCase();
+            request.headers = request.headers.filter(([key]) => key.toLowerCase() !== lower);
+            request.headers.push([String(name), String(value)]);
+          };
+          const afterResponse = (callback) => {
+            if (typeof callback !== 'function') throw new TypeError('afterResponse expects a function.');
+            callbacks.push(callback);
+          };
+          const run = new AsyncFunction('request', 'variables', 'afterResponse', 'console', data.source);
+          await run(request, Object.freeze(data.variables), afterResponse, scriptConsole);
+          request = {
+            method: request.method, url: request.url, headers: request.headers,
+            params: request.params, body: request.body,
+          };
+        } else if (callbacks.length) {
+          const response = Object.freeze({
+            ...data.response,
+            json: () => JSON.parse(data.response.body),
+          });
+          for (const callback of callbacks) await callback(response);
+        }
+        send(stringify({ request, afterResponse: callbacks.length > 0, logs: logs.splice(0) }));
+      } catch (error) {
+        send(stringify({
+          error: String(error?.message ?? error).slice(0, 2048),
+          logs: logs.splice(0),
+        }));
+      }
+    };
+  }, { once: true });
+}
+
+window.runRequestScript = (() => {
+  let worker;
+  let port;
+  return (input) => {
+    if (!worker) {
+      const url = URL.createObjectURL(new Blob(['(', scriptWorker.toString(), ')()'],
+        { type: 'text/javascript' }));
+      try {
+        worker = new Worker(url);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+      const channel = new MessageChannel();
+      port = channel.port1;
+      worker.postMessage(null, [channel.port2]);
+    }
+    return new Promise((resolve) => {
+      const complete = (result) => {
+        clearTimeout(timer);
+        port.onmessage = null;
+        worker.onerror = null;
+        resolve(result);
+      };
+      const timer = setTimeout(() => {
+        worker.terminate();
+        complete(JSON.stringify({ error: 'Script timed out after 2 seconds.' }));
+      }, 2000);
+      worker.onerror = (event) =>
+        complete(JSON.stringify({ error: event.message || 'Could not start the script worker.' }));
+      port.onmessage = ({ data }) => complete(data);
+      port.postMessage(input);
+    });
+  };
+})();
+</script>

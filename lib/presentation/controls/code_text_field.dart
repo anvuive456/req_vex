@@ -1,5 +1,4 @@
 import 'package:flutter/widgets.dart';
-import 'package:flutter/services.dart';
 
 import '../theme/vex_theme.dart';
 import 'variable_suggestions.dart';
@@ -15,7 +14,6 @@ class CodeTextField extends StatefulWidget {
     this.variables,
     this.lineNumbers = false,
     this.readOnly = false,
-    this.inputFormatters,
     this.wrap = true,
     this.bottomInset = 0,
     this.onChanged,
@@ -27,7 +25,6 @@ class CodeTextField extends StatefulWidget {
   final Map<String, String>? variables;
   final bool lineNumbers;
   final bool readOnly;
-  final List<TextInputFormatter>? inputFormatters;
   final bool wrap;
   final double bottomInset;
   final VoidCallback? onChanged;
@@ -105,7 +102,6 @@ class _CodeTextFieldState extends State<CodeTextField>
                     key: editableTextKey,
                     controller: widget.controller,
                     readOnly: widget.readOnly,
-                    inputFormatters: widget.inputFormatters,
                     scrollController: _scroll,
                     focusNode: _focus,
                     style: style,
