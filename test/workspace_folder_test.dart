@@ -6,12 +6,64 @@ import 'package:req_vex/application/workspace_repository.dart';
 import 'package:req_vex/application/workspace_snapshot.dart';
 import 'package:req_vex/data/io_request_transport.dart';
 import 'package:req_vex/data/workspace_json_codec.dart';
+import 'package:req_vex/domain/history_entry.dart';
 import 'package:req_vex/domain/request_collection.dart';
+import 'package:req_vex/domain/request_data.dart';
 import 'package:req_vex/presentation/req_vex_app.dart';
+import 'package:two_dimensional_scrollables/two_dimensional_scrollables.dart';
 
 import 'workspace_test.dart' show button, enter, setSizeAndPump;
 
 void main() {
+  testWidgets('sidebar lists scroll horizontally and vertically', (
+    tester,
+  ) async {
+    final repository = _JsonMemoryRepository();
+    final longName = List.filled(8, 'LongName').join(' ');
+    await repository.save(
+      WorkspaceSnapshot(
+        collections: [
+          for (var index = 0; index < 30; index++)
+            RequestCollection('collection-$index', '$index $longName'),
+        ],
+        history: [
+          for (var index = 0; index < 30; index++)
+            HistoryEntry(
+              RequestData(
+                url: 'https://example.test/$index/${'request-' * 12}end',
+              ),
+              DateTime(2026),
+              200,
+            ),
+        ],
+      ),
+    );
+    await setSizeAndPump(tester, const Size(1000, 680));
+    await tester.pumpWidget(
+      ReqVexApp(repository: repository, transport: const IoRequestTransport()),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> verifyScrollAxes() async {
+      final finder = find.byType(TableView);
+      final table = tester.widget<TableView>(finder);
+      final horizontal = table.horizontalDetails.controller!;
+      final vertical = table.verticalDetails.controller!;
+      await tester.drag(finder, const Offset(-120, 0));
+      await tester.pumpAndSettle();
+      expect(horizontal.offset, greaterThan(0));
+      await tester.drag(finder, const Offset(0, -160));
+      await tester.pumpAndSettle();
+      expect(vertical.offset, greaterThan(0));
+      expect(horizontal.offset, greaterThan(0));
+    }
+
+    await verifyScrollAxes();
+    await tester.tap(button('History'));
+    await tester.pumpAndSettle();
+    await verifyScrollAxes();
+  });
+
   testWidgets('collection details reuse their tab and preserve the draft', (
     tester,
   ) async {
