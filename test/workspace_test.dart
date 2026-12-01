@@ -18,6 +18,7 @@ import 'package:req_vex/domain/request_data.dart';
 import 'package:req_vex/domain/response_data.dart';
 import 'package:req_vex/presentation/controls/vex_button.dart';
 import 'package:req_vex/presentation/controls/vex_input.dart';
+import 'package:req_vex/presentation/controls/code_text_field.dart';
 import 'package:req_vex/presentation/theme/vex_theme.dart';
 import 'package:req_vex/presentation/workspace/field_table.dart';
 import 'package:req_vex/presentation/workspace/request_panel.dart';
@@ -32,7 +33,9 @@ Finder button(String label) => find.byWidgetPredicate(
 );
 
 Finder input(String label) => find.byWidgetPredicate(
-  (widget) => widget is VexInput && widget.label == label,
+  (widget) =>
+      (widget is VexInput && widget.label == label) ||
+      (widget is CodeTextField && widget.label == label),
 );
 
 Future<void> enter(WidgetTester tester, String label, String text) async {
@@ -191,6 +194,54 @@ void main() {
           contains('Choose it again'),
         ),
       ),
+    );
+  });
+
+  testWidgets('request body numbers follow source lines across soft wraps', (
+    tester,
+  ) async {
+    final tab = RequestTab(const RequestData(bodyMode: RequestBodyMode.json))
+      ..requestSection = 2;
+    addTearDown(tab.dispose);
+    await setSizeAndPump(tester, const Size(320, 420));
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: VexTheme.paper,
+        pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+          settings: settings,
+          pageBuilder: (context, _, _) => builder(context),
+        ),
+        home: RequestPanel(
+          tab: tab,
+          variables: const {},
+          onSelect: (_) {},
+          onEdited: () {},
+          onAddField: (_) {},
+          onRemoveField: (_, _) {},
+        ),
+      ),
+    );
+    await enter(tester, 'JSON request body', '"${'x' * 70}"\n{}\n');
+    final gutter = find.descendant(
+      of: input('JSON request body'),
+      matching: find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter != null,
+      ),
+    );
+    final canvas = TestRecordingCanvas();
+    tester
+        .widget<CustomPaint>(gutter)
+        .painter!
+        .paint(canvas, tester.getSize(gutter));
+    final positions = [
+      for (final call in canvas.invocations)
+        if (call.invocation.memberName == #drawParagraph)
+          (call.invocation.positionalArguments[1] as Offset).dy,
+    ];
+    expect(positions, hasLength(3));
+    expect(
+      positions[1] - positions[0],
+      greaterThan(positions[2] - positions[1]),
     );
   });
 
@@ -553,7 +604,7 @@ void main() {
         elapsed: Duration(milliseconds: 148),
         bytes: 72,
         body:
-            '{\n  "id": "item_42",\n  "name": "Field notebook",\n  "in_stock": true\n}',
+            '{\n  "id": "item_42",\n  "name": "Field notebook with a deliberately long description",\n  "in_stock": true\n}',
         rawBody: '{"id":"item_42","name":"Field notebook","in_stock":true}',
         headers: [Field('Content-Type', 'application/json')],
         truncated: false,
@@ -576,7 +627,6 @@ void main() {
               onSelect: (index) => setState(() => tab.responseSection = index),
               onFormatSelected: (format) =>
                   setState(() => tab.responseBodyFormat = format),
-              onCopy: () {},
             ),
           ),
         ),
@@ -592,7 +642,33 @@ void main() {
     expect(tester.takeException(), isNull);
     await capture(tester, boundary, 'response-narrow');
 
-    expect(find.text('  "id": "item_42",'), findsOneWidget);
+    final source = find.byType(EditableText);
+    final field = tester.widget<EditableText>(source);
+    expect(field.readOnly, isTrue);
+    expect(button('Copy response'), findsNothing);
+    final horizontal = find.descendant(
+      of: find.byType(CodeTextField),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.right,
+      ),
+    );
+    expect(
+      tester.state<ScrollableState>(horizontal).position.maxScrollExtent,
+      greaterThan(0),
+    );
+    final origin = tester.getTopLeft(source) + const Offset(5, 8);
+    final mouse = await tester.startGesture(
+      origin,
+      kind: PointerDeviceKind.mouse,
+    );
+    await mouse.moveBy(const Offset(70, 18));
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(
+      field.controller.selection.textInside(field.controller.text),
+      contains('\n'),
+    );
     Future<void> chooseFormat(String current, String next) async {
       await tester.tap(button('Response body format, $current'));
       await tester.pumpAndSettle();
@@ -604,7 +680,10 @@ void main() {
     await chooseFormat('JSON', 'Raw');
     expect(find.text(tab.response!.rawBody), findsOneWidget);
     await chooseFormat('Raw', 'JSON');
-    expect(find.text('  "id": "item_42",'), findsOneWidget);
+    expect(
+      tester.widget<EditableText>(source).controller.text,
+      tab.response!.body,
+    );
 
     if (Platform.isWindows) {
       await chooseFormat('JSON', 'HTML');

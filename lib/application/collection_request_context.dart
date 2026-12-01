@@ -100,6 +100,7 @@ class CollectionRequestContext {
       params: params,
       headers: headers,
       body: request.bodyMode.usesFields ? '' : resolve(request.body),
+      script: request.script,
       bodyMode: request.bodyMode,
       bodyFields: [
         if (request.bodyMode.usesFields)

@@ -127,6 +127,7 @@ class WorkspaceJsonCodec {
     url: json['url'] as String,
     params: _fields(json['params'] as List),
     headers: _fields(json['headers'] as List),
+    script: json['script'] as String? ?? '',
     body: json['body'] as String,
     bodyMode:
         RequestBodyMode.values
@@ -157,6 +158,7 @@ class WorkspaceJsonCodec {
     'params': _fieldJson(request.params),
     'headers': _fieldJson(request.headers),
     'body': request.body,
+    if (request.script.isNotEmpty) 'script': request.script,
     if (request.bodyMode != RequestBodyMode.raw)
       'bodyMode': request.bodyMode.name,
     if (request.bodyFields.isNotEmpty)

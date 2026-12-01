@@ -129,16 +129,6 @@ class _WorkspaceState extends State<Workspace> {
     if (mounted && confirmed == true) await _model.clearHistory();
   }
 
-  Future<void> _copy(RequestTab tab) async {
-    final response = tab.response;
-    final section = tab.responseSection;
-    final format = tab.bodyFormat;
-    final text = _model.responseText(tab);
-    if (text == null) return;
-    await Clipboard.setData(ClipboardData(text: text));
-    if (mounted) _model.markCopied(tab, response, section, format);
-  }
-
   Future<bool?> _confirm(String title, String description, String action) =>
       showGeneralDialog<bool>(
         context: context,
@@ -250,7 +240,6 @@ class _WorkspaceState extends State<Workspace> {
     tab: tab,
     onSelect: (index) => _model.selectResponseSection(tab, index),
     onFormatSelected: (format) => _model.selectResponseBodyFormat(tab, format),
-    onCopy: () => _copy(tab),
   );
 
   Widget _main(WorkspaceTab? active, RequestTab? tab) => Column(

@@ -286,13 +286,11 @@ class WorkspaceViewModel extends ChangeNotifier {
 
   void selectResponseSection(RequestTab tab, int index) {
     tab.responseSection = index;
-    tab.copied = false;
     notifyListeners();
   }
 
   void selectResponseBodyFormat(RequestTab tab, ResponseBodyFormat format) {
     tab.responseBodyFormat = format;
-    tab.copied = false;
     notifyListeners();
   }
 
@@ -434,33 +432,6 @@ class WorkspaceViewModel extends ChangeNotifier {
     await persist();
   }
 
-  String? responseText(RequestTab tab) {
-    final response = tab.response;
-    if (response == null) return null;
-    return tab.responseSection == 0
-        ? tab.bodyFormat.text(response)
-        : response.headers
-              .map((item) => '${item.name}: ${item.value}')
-              .join('\n');
-  }
-
-  void markCopied(
-    RequestTab tab,
-    ResponseData? response,
-    int section,
-    ResponseBodyFormat format,
-  ) {
-    if (_disposed ||
-        !_tabs.contains(tab) ||
-        tab.response != response ||
-        tab.responseSection != section ||
-        (section == 0 && tab.bodyFormat != format)) {
-      return;
-    }
-    tab.copied = true;
-    notifyListeners();
-  }
-
   @override
   void dispose() {
     _disposed = true;
@@ -506,7 +477,6 @@ class WorkspaceViewModel extends ChangeNotifier {
     tab.operation = operation;
     tab.response = null;
     tab.error = null;
-    tab.copied = false;
     tab.showResponse = true;
     tab.responseSection = 0;
     notifyListeners();

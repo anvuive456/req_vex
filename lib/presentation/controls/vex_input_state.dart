@@ -33,16 +33,10 @@ class _VexInputState extends State<VexInput>
               )
             : BoxDecoration(
                 color: VexTheme.paper,
-                border: widget.borderless
-                    ? null
-                    : Border.all(
-                        color: _focus.hasFocus
-                            ? VexTheme.accent
-                            : VexTheme.line,
-                      ),
-                borderRadius: widget.borderless
-                    ? null
-                    : BorderRadius.circular(VexTheme.controlRadius),
+                border: Border.all(
+                  color: _focus.hasFocus ? VexTheme.accent : VexTheme.line,
+                ),
+                borderRadius: BorderRadius.circular(VexTheme.controlRadius),
               ),
         padding: widget.tableCell
             ? const EdgeInsets.symmetric(
@@ -52,7 +46,7 @@ class _VexInputState extends State<VexInput>
                 12,
                 widget.multiline ? 12 : 0,
                 12,
-                (widget.multiline ? 12 : 0) + widget.bottomInset,
+                widget.multiline ? 12 : 0,
               ),
         child: Stack(
           alignment: widget.multiline

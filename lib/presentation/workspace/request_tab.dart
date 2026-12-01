@@ -1,6 +1,7 @@
 import '../../application/request_transport.dart';
 import '../../domain/request_data.dart';
 import '../../domain/response_data.dart';
+import '../controls/code_syntax.dart';
 import 'field_editor.dart';
 import 'request_text_controller.dart';
 import 'response_body_format.dart';
@@ -14,8 +15,17 @@ class RequestTab implements WorkspaceTab {
     this.historyCollectionId,
   }) : method = data.method,
        url = RequestTextController(data.url),
-       body = RequestTextController(data.body),
-       requestBodyMode = data.bodyMode,
+       script = RequestTextController(
+         data.script,
+         language: CodeLanguage.javascript,
+       ),
+       body = RequestTextController(
+         data.body,
+         language: data.bodyMode == RequestBodyMode.json
+             ? CodeLanguage.json
+             : null,
+       ),
+       _requestBodyMode = data.bodyMode,
        bodyFields = data.bodyFields.map(RequestBodyFieldEditor.new).toList(),
        params = data.params.map(FieldEditor.request).toList(),
        headers = data.headers.map(FieldEditor.request).toList();
@@ -26,13 +36,19 @@ class RequestTab implements WorkspaceTab {
   final String? historyCollectionId;
   final RequestTextController url;
   final RequestTextController body;
-  RequestBodyMode requestBodyMode;
+  final RequestTextController script;
+  RequestBodyMode _requestBodyMode;
+  RequestBodyMode get requestBodyMode => _requestBodyMode;
+  set requestBodyMode(RequestBodyMode mode) {
+    _requestBodyMode = mode;
+    body.language = mode == RequestBodyMode.json ? CodeLanguage.json : null;
+  }
+
   final List<RequestBodyFieldEditor> bodyFields;
   final List<FieldEditor> params;
   final List<FieldEditor> headers;
   @override
   bool dirty = false;
-  bool copied = false;
   int requestSection = 0;
   int responseSection = 0;
   ResponseBodyFormat? responseBodyFormat;
@@ -64,6 +80,7 @@ class RequestTab implements WorkspaceTab {
     params: params.map((field) => field.data).toList(),
     headers: headers.map((field) => field.data).toList(),
     body: body.text,
+    script: script.text,
     bodyMode: requestBodyMode,
     bodyFields: bodyFields.map((field) => field.data).toList(),
   );
@@ -72,6 +89,7 @@ class RequestTab implements WorkspaceTab {
     operation?.cancel();
     url.dispose();
     body.dispose();
+    script.dispose();
     for (final field in [...params, ...headers, ...bodyFields]) {
       field.dispose();
     }

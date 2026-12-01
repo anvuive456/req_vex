@@ -13,8 +13,6 @@ class VexInput extends StatefulWidget {
     this.code = false,
     this.multiline = false,
     this.tableCell = false,
-    this.borderless = false,
-    this.bottomInset = 0,
     this.autofocus = false,
     this.onChanged,
     this.onSubmitted,
@@ -28,8 +26,6 @@ class VexInput extends StatefulWidget {
   final bool code;
   final bool multiline;
   final bool tableCell;
-  final bool borderless;
-  final double bottomInset;
   final bool autofocus;
   final VoidCallback? onChanged;
   final ValueChanged<String>? onSubmitted;

@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 
 import '../../domain/request_data.dart';
 import '../controls/choose_menu.dart';
+import '../controls/code_text_field.dart';
+import '../controls/json_body_formatter.dart';
 import '../controls/vex_button.dart';
 import '../controls/vex_input.dart';
 import '../theme/vex_theme.dart';
@@ -56,7 +58,7 @@ class RequestPanel extends StatelessWidget {
       children: [
         const PanelHeading(title: 'Request'),
         SectionTabs(
-          labels: const ['Params', 'Headers', 'Body'],
+          labels: const ['Params', 'Headers', 'Body', 'Scripts'],
           selected: tab.requestSection,
           onSelect: onSelect,
         ),
@@ -75,6 +77,12 @@ class RequestPanel extends StatelessWidget {
               'Headers to send with the request',
               emptyTitle: 'No headers',
               emptyDetail: 'Add a header when your API requires one',
+            ),
+            3 => CodeTextField(
+              controller: tab.script,
+              label: 'JavaScript request script',
+              hint: 'JavaScript',
+              onChanged: onEdited,
             ),
             _ => _body(),
           },
@@ -103,16 +111,36 @@ class RequestPanel extends StatelessWidget {
             ),
           )
         else
-          VexInput(
+          CodeTextField(
             controller: tab.body,
+            inputFormatters: mode == RequestBodyMode.json
+                ? const [JsonBodyFormatter()]
+                : null,
+            lineNumbers: true,
             variables: variables,
             label: '$label request body',
             hint: '$label request body',
-            code: true,
-            multiline: true,
-            borderless: true,
             bottomInset: dropdownSpace,
             onChanged: onEdited,
+          ),
+        if (mode == RequestBodyMode.json)
+          Positioned(
+            right: 12,
+            bottom: 8,
+            child: VexButton(
+              label: 'Format JSON',
+              outline: true,
+              backgroundColor: VexTheme.paper,
+              onPress: () {
+                final formatted = JsonBodyFormatter.format(tab.body.text);
+                if (formatted == null || formatted == tab.body.text) return;
+                tab.body.value = TextEditingValue(
+                  text: formatted,
+                  selection: TextSelection.collapsed(offset: formatted.length),
+                );
+                onEdited();
+              },
+            ),
           ),
         Positioned(
           left: 12,

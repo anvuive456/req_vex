@@ -32,6 +32,7 @@ class RequestData {
     this.params = const [],
     this.headers = const [],
     this.body = '',
+    this.script = '',
     this.bodyMode = RequestBodyMode.raw,
     this.bodyFields = const [],
   });
@@ -41,6 +42,7 @@ class RequestData {
   final List<Field> params;
   final List<Field> headers;
   final String body;
+  final String script;
   final RequestBodyMode bodyMode;
   final List<RequestBodyField> bodyFields;
 

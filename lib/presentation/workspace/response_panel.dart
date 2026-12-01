@@ -1,8 +1,6 @@
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../domain/response_data.dart';
-import '../controls/vex_button.dart';
 import '../theme/vex_theme.dart';
 import 'empty_panel.dart';
 import 'field_table.dart';
@@ -19,13 +17,11 @@ class ResponsePanel extends StatelessWidget {
     required this.tab,
     required this.onSelect,
     required this.onFormatSelected,
-    required this.onCopy,
   });
 
   final RequestTab tab;
   final ValueChanged<int> onSelect;
   final ValueChanged<ResponseBodyFormat> onFormatSelected;
-  final VoidCallback onCopy;
 
   @override
   Widget build(BuildContext context) {
@@ -52,14 +48,7 @@ class ResponsePanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PanelHeading(
-            title: 'Response',
-            trailing: VexButton(
-              label: tab.copied ? 'Copied' : 'Copy response',
-              glyph: tab.copied ? LucideIcons300.check : LucideIcons300.copy,
-              onPress: response == null ? null : onCopy,
-            ),
-          ),
+          const PanelHeading(title: 'Response'),
           SectionTabs(
             labels: const ['Body', 'Headers'],
             selected: tab.responseSection,
@@ -67,32 +56,37 @@ class ResponsePanel extends StatelessWidget {
           ),
 
           Expanded(
-            child: error != null
-                ? EmptyPanel(
-                    title: error == 'Request canceled.'
-                        ? 'Request canceled'
-                        : 'Could not send request',
-                    detail: error == 'Request canceled.'
-                        ? 'Select Send to try again'
-                        : error,
-                  )
-                : busy
-                ? const EmptyPanel(
-                    title: 'Waiting for response',
-                    detail: 'Select Cancel to stop the request',
-                  )
-                : response == null
-                ? const EmptyPanel(
-                    title: 'No response yet',
-                    detail: 'Select Send to inspect the response',
-                  )
-                : tab.responseSection == 1
-                ? _responseHeaders(response)
-                : ResponseBody(
-                    response: response,
-                    format: tab.bodyFormat,
-                    onFormatSelected: onFormatSelected,
-                  ),
+            child: ColoredBox(
+              color: tab.responseSection == 0
+                  ? VexTheme.paper
+                  : VexTheme.canvas,
+              child: error != null
+                  ? EmptyPanel(
+                      title: error == 'Request canceled.'
+                          ? 'Request canceled'
+                          : 'Could not send request',
+                      detail: error == 'Request canceled.'
+                          ? 'Select Send to try again'
+                          : error,
+                    )
+                  : busy
+                  ? const EmptyPanel(
+                      title: 'Waiting for response',
+                      detail: 'Select Cancel to stop the request',
+                    )
+                  : response == null
+                  ? const EmptyPanel(
+                      title: 'No response yet',
+                      detail: 'Select Send to inspect the response',
+                    )
+                  : tab.responseSection == 1
+                  ? _responseHeaders(response)
+                  : ResponseBody(
+                      response: response,
+                      format: tab.bodyFormat,
+                      onFormatSelected: onFormatSelected,
+                    ),
+            ),
           ),
 
           if (status != null)
@@ -153,9 +147,12 @@ class ResponsePanel extends StatelessWidget {
   Widget _responseHeaders(ResponseData response) {
     Widget cell(String text, {FontWeight weight = FontWeight.w400}) => Padding(
       padding: const EdgeInsets.all(12),
-      child: Text(
-        text,
-        style: VexTheme.text(code: true, size: 12, weight: weight),
+      child: SelectableRegion(
+        selectionControls: emptyTextSelectionControls,
+        child: Text(
+          text,
+          style: VexTheme.text(code: true, size: 12, weight: weight),
+        ),
       ),
     );
 

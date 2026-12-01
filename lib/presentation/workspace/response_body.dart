@@ -1,10 +1,10 @@
-import 'dart:convert';
-
 import 'package:flutter/widgets.dart';
+import '../controls/code_text_field.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 
 import '../../domain/response_data.dart';
 import '../controls/choose_menu.dart';
+import '../controls/code_syntax.dart';
 import '../controls/vex_button.dart';
 import '../theme/vex_theme.dart';
 import 'empty_panel.dart';
@@ -90,50 +90,59 @@ class ResponseBody extends StatelessWidget {
                       title: 'Could not format as JSON',
                       detail: 'Select Raw to inspect the response source',
                     ),
-                  _ => _source(format.text(response)),
+                  _ => _ResponseSource(
+                    key: ValueKey((response, format)),
+                    text: format.text(response),
+                    json: format == ResponseBodyFormat.json,
+                  ),
                 },
         ),
       ],
     );
   }
+}
 
-  Widget _source(String text) {
-    final lines = const LineSplitter().convert(text);
-    final style = VexTheme.text(size: 12, code: true, color: VexTheme.ink);
-    return ListView.builder(
-      key: ValueKey(format),
-      primary: false,
-      padding: const EdgeInsets.only(bottom: 12),
-      itemCount: lines.length,
-      itemBuilder: (context, index) => Padding(
-        padding: const EdgeInsets.only(right: 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ExcludeSemantics(
-              child: Container(
-                alignment: Alignment.topRight,
-                width: lines.length > 9999 ? 60 : 44,
-                padding: const EdgeInsets.only(right: 8),
-                decoration: const BoxDecoration(
-                  border: Border(right: BorderSide(color: VexTheme.line)),
-                ),
-                child: Text(
-                  '${index + 1}',
-                  style: style.copyWith(color: VexTheme.subtle),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                lines[index].isEmpty ? ' ' : lines[index],
-                style: style,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+class _ResponseSource extends StatefulWidget {
+  const _ResponseSource({super.key, required this.text, required this.json});
+  final String text;
+  final bool json;
+
+  @override
+  State<_ResponseSource> createState() => _ResponseSourceState();
+}
+
+class _ResponseSourceState extends State<_ResponseSource> {
+  late final controller = _ResponseController(widget.text, widget.json);
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
   }
+
+  @override
+  Widget build(BuildContext context) => CodeTextField(
+    controller: controller,
+    label: 'Response body',
+    lineNumbers: true,
+    readOnly: true,
+    wrap: !widget.json,
+  );
+}
+
+class _ResponseController extends TextEditingController {
+  _ResponseController(String source, bool json)
+    : content = json
+          ? CodeSyntax.highlight(source, CodeLanguage.json)
+          : TextSpan(text: source),
+      super(text: source);
+
+  final TextSpan content;
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) => TextSpan(style: style, children: [content]);
 }
