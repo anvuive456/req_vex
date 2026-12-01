@@ -1,0 +1,216 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:req_vex/application/workspace_repository.dart';
+import 'package:req_vex/application/workspace_snapshot.dart';
+import 'package:req_vex/data/io_request_transport.dart';
+import 'package:req_vex/data/workspace_json_codec.dart';
+import 'package:req_vex/domain/request_collection.dart';
+import 'package:req_vex/presentation/req_vex_app.dart';
+
+import 'workspace_test.dart' show button, enter, setSizeAndPump;
+
+void main() {
+  testWidgets('collection details reuse their tab and preserve the draft', (
+    tester,
+  ) async {
+    final repository = _JsonMemoryRepository();
+    await repository.save(
+      WorkspaceSnapshot(
+        collections: [
+          RequestCollection('catalog', 'Catalog', [], [
+            RequestCollection('products', 'Products'),
+          ]),
+        ],
+      ),
+    );
+    await setSizeAndPump(tester, const Size(1000, 680));
+    await tester.pumpWidget(
+      ReqVexApp(repository: repository, transport: const IoRequestTransport()),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> press(String label) async {
+      await tester.tap(button(label));
+      await tester.pumpAndSettle();
+    }
+
+    await _rightClick(tester, 'Collapse Catalog');
+    await press('Collection details');
+    expect(button('Details Catalog'), findsOneWidget);
+    await enter(tester, 'Description', 'Local draft');
+    expect(button('Details Catalog, unsaved changes'), findsOneWidget);
+    await _rightClick(tester, 'Expand Products');
+    await press('Folder details');
+    expect(button('Details Products'), findsOneWidget);
+    expect(find.text('Local draft'), findsNothing);
+
+    await press('GET Untitled');
+    expect(button('Send request'), findsOneWidget);
+    for (var i = 0; i < 2; i++) {
+      await _rightClick(tester, 'Collapse Catalog');
+      await press('Collection details');
+      expect(button('Details Catalog, unsaved changes'), findsOneWidget);
+      expect(find.text('Local draft'), findsOneWidget);
+    }
+
+    await enter(tester, 'Name', 'Updated catalog');
+    await press('Save settings');
+    expect(button('Details Updated catalog'), findsOneWidget);
+    expect(button('Details Updated catalog, unsaved changes'), findsNothing);
+    await press('Close Updated catalog');
+    expect(button('Details Updated catalog'), findsNothing);
+    expect(find.text('Name'), findsOneWidget);
+
+    await _rightClick(tester, 'Collapse Updated catalog');
+    await press('Delete collection');
+    await press('Delete');
+    expect(button('Details Products'), findsNothing);
+    expect(button('Send request'), findsOneWidget);
+  });
+
+  testWidgets(
+    'opens collection and folder actions with the secondary mouse button',
+    (tester) async {
+      final repository = _JsonMemoryRepository();
+      await setSizeAndPump(tester, const Size(1000, 680));
+      await tester.pumpWidget(
+        ReqVexApp(
+          repository: repository,
+          transport: const IoRequestTransport(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> press(String label) async {
+        await tester.tap(button(label));
+        await tester.pumpAndSettle();
+      }
+
+      await press('New collection');
+      await enter(tester, 'Collection name', 'Catalog');
+      await press('Create');
+      expect(button('New folder in Catalog'), findsNothing);
+      expect(button('Delete Catalog'), findsNothing);
+      await _rightClick(tester, 'Collapse Catalog');
+      expect(button('Delete collection'), findsOneWidget);
+      expect(button('Collapse'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(button('Delete collection'), findsNothing);
+      expect(button('Collapse Catalog'), findsOneWidget);
+
+      await _rightClick(tester, 'Collapse Catalog');
+      await press('New folder');
+      await enter(tester, 'Folder name', 'Products');
+      await press('Create');
+      await _rightClick(tester, 'Collapse Products');
+      await press('Delete folder');
+      expect(find.text('Delete folder?'), findsOneWidget);
+      await press('Delete');
+      expect((await repository.load()).collections.single.folders, isEmpty);
+
+      await press('HTTP method, GET');
+      await press('POST');
+      expect(button('HTTP method, POST'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('creates nested folders, saves requests and restores the tree', (
+    tester,
+  ) async {
+    final repository = _JsonMemoryRepository();
+    Widget app() => ReqVexApp(
+      repository: repository,
+      transport: const IoRequestTransport(),
+    );
+    await setSizeAndPump(tester, const Size(1000, 680));
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+
+    Future<void> press(String label) async {
+      await tester.tap(button(label));
+      await tester.pumpAndSettle();
+    }
+
+    await press('New collection');
+    await enter(tester, 'Collection name', 'Catalog');
+    await press('Create');
+    await _rightClick(tester, 'Collapse Catalog');
+    await press('New folder');
+    await enter(tester, 'Folder name', 'Products');
+    await press('Create');
+    await _rightClick(tester, 'Collapse Products');
+    await press('New folder');
+    await enter(tester, 'Folder name', 'Details');
+    await press('Create');
+
+    await enter(tester, 'Request URL', 'https://example.test/product');
+    await press('Save request');
+    await enter(tester, 'Request name', 'Find product');
+    await press('Catalog / Products / Details');
+    await press('Save');
+
+    await enter(tester, 'Request URL', 'https://example.test/detail');
+    await press('Save request');
+    final root = (await repository.load()).collections.single;
+    expect(root.requests, isEmpty);
+    final folder = root.folders.single.folders.single;
+    expect(folder.requests.single.request.url, 'https://example.test/detail');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    expect(button('Expand Products'), findsOneWidget);
+    expect(button('Open Find product'), findsNothing);
+
+    await enter(tester, 'Filter collections', 'detail');
+    expect(button('Open Find product'), findsOneWidget);
+    expect(button('Delete Find product'), findsNothing);
+    await _rightClick(tester, 'Open Find product');
+    await press('Open request');
+    expect(button('Close Find product'), findsOneWidget);
+    await _rightClick(tester, 'Open Find product');
+    await press('Delete request');
+    expect(find.text('Delete saved request?'), findsOneWidget);
+    await press('Cancel');
+    expect(button('Open Find product'), findsOneWidget);
+    await _rightClick(tester, 'Collapse Products');
+    await press('Delete folder');
+    expect(find.text('Delete folder?'), findsOneWidget);
+    await press('Delete');
+    final updated = (await repository.load()).collections.single;
+    expect(updated.name, 'Catalog');
+    expect(updated.folders, isEmpty);
+    expect(button('Open Find product'), findsNothing);
+
+    await press('Close Find product');
+    expect(find.text('Discard unsaved changes?'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}
+
+Future<void> _rightClick(WidgetTester tester, String label) async {
+  await tester.tap(
+    button(label),
+    kind: PointerDeviceKind.mouse,
+    buttons: kSecondaryMouseButton,
+  );
+  await tester.pumpAndSettle();
+}
+
+class _JsonMemoryRepository implements WorkspaceRepository {
+  final _codec = const WorkspaceJsonCodec();
+  var _contents = '{"collections":[],"history":[]}';
+
+  @override
+  Future<WorkspaceSnapshot> load() async => _codec.decode(_contents);
+
+  @override
+  Future<void> save(WorkspaceSnapshot snapshot) async {
+    _contents = _codec.encode(snapshot);
+  }
+}

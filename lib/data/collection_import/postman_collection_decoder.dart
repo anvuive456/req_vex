@@ -1,0 +1,170 @@
+import 'dart:convert';
+
+import '../../application/collection_import/collection_import.dart';
+import '../../domain/field.dart';
+import '../../domain/request_data.dart';
+
+class PostmanCollectionDecoder {
+  const PostmanCollectionDecoder();
+
+  ImportedCollection decode(Object? document) {
+    if (document is! Map ||
+        document['info'] is! Map ||
+        document['item'] is! List) {
+      throw const FormatException(
+        'Choose a Postman Collection v2 or v2.1 export.',
+      );
+    }
+
+    final info = document['info'] as Map;
+    final name = info['name'];
+    if (name is! String || name.trim().isEmpty) {
+      throw const FormatException('The Postman collection has no name.');
+    }
+    final variables = <String, String>{
+      for (final variable in _objects(document['variable']))
+        if (variable['key'] is String &&
+            variable['value'] != null &&
+            variable['disabled'] != true)
+          variable['key'] as String: variable['value'].toString(),
+    };
+    String substitute(String value) => value.replaceAllMapped(
+      RegExp(r'\{\{([^{}]+)\}\}'),
+      (match) => variables[match[1]] ?? match[0]!,
+    );
+
+    ImportedCollection readItems(List items, String name) {
+      final requests = <ImportedRequest>[];
+      final folders = <ImportedCollection>[];
+      for (final item in items) {
+        if (item is! Map) {
+          throw const FormatException(
+            'The Postman collection contains an invalid item.',
+          );
+        }
+        final label = item['name']?.toString() ?? 'Untitled';
+        if (item['item'] case final List children) {
+          folders.add(readItems(children, label));
+        } else {
+          requests.add((
+            name: label,
+            request: _request(item['request'], substitute),
+          ));
+        }
+      }
+      return ImportedCollection(name, requests, folders: folders);
+    }
+
+    return readItems(document['item'] as List, name);
+  }
+
+  RequestData _request(Object? value, String Function(String) substitute) {
+    if (value is String) return RequestData(url: substitute(value));
+    if (value is! Map) {
+      throw const FormatException('A Postman item is missing its request.');
+    }
+
+    final source = value['url'];
+    var url = switch (source) {
+      String raw => raw,
+      Map url => url['raw']?.toString() ?? _structuredUrl(url),
+      _ => '',
+    };
+    var params = const <Field>[];
+    if (source is Map) {
+      for (final variable in _objects(source['variable'])) {
+        final name = variable['key'];
+        final value = variable['value'];
+        if (name is! String || value == null) continue;
+        url = url.replaceAllMapped(
+          RegExp(
+            '/:${RegExp.escape(name)}'
+            r'(?=[/?#]|$)',
+          ),
+          (_) => '/${Uri.encodeComponent(substitute(value.toString()))}',
+        );
+      }
+      if (source['query'] case final List query when query.isNotEmpty) {
+        params = _fields(query, substitute);
+        url = url.replaceFirst(RegExp(r'\?[^#]*'), '');
+      }
+    }
+
+    final headers = _fields(value['header'], substitute);
+    var body = '';
+    final spec = value['body'];
+    if (spec is Map && spec['disabled'] != true) {
+      switch (spec['mode']) {
+        case 'raw':
+          body = substitute(spec['raw']?.toString() ?? '');
+          final options = spec['options'];
+          if (options is Map &&
+              options['raw'] is Map &&
+              (options['raw'] as Map)['language'] == 'json') {
+            _addContentType(headers, 'application/json');
+          }
+        case 'urlencoded':
+          body = _fields(spec['urlencoded'], substitute)
+              .map(
+                (field) =>
+                    '${Uri.encodeQueryComponent(field.name)}='
+                    '${Uri.encodeQueryComponent(field.value)}',
+              )
+              .join('&');
+          _addContentType(headers, 'application/x-www-form-urlencoded');
+        case 'graphql':
+          final graphql = spec['graphql'];
+          if (graphql is Map) {
+            final variables = substitute(
+              graphql['variables']?.toString() ?? '',
+            );
+            body = jsonEncode({
+              'query': substitute(graphql['query']?.toString() ?? ''),
+              if (variables.trim().isNotEmpty)
+                'variables': jsonDecode(variables),
+            });
+            _addContentType(headers, 'application/json');
+          }
+      }
+    }
+
+    return RequestData(
+      method: value['method']?.toString().toUpperCase() ?? 'GET',
+      url: substitute(url),
+      params: params,
+      headers: headers,
+      body: body,
+    );
+  }
+
+  String _structuredUrl(Map source) {
+    final host = source['host'];
+    final path = source['path'];
+    return [
+      if (source['protocol'] case final String protocol) '$protocol://',
+      if (host is List) host.join('.') else if (host is String) host,
+      if (source['port'] case final String port) ':$port',
+      if (path is List && path.isNotEmpty) '/${path.join('/')}',
+      if (path is String) '/$path',
+      if (source['hash'] case final String hash) '#$hash',
+    ].join();
+  }
+
+  List<Field> _fields(Object? value, String Function(String) substitute) => [
+    for (final field in _objects(value))
+      if (field['disabled'] != true && field['key'] is String)
+        Field(
+          substitute(field['key'] as String),
+          substitute(field['value']?.toString() ?? ''),
+        ),
+  ];
+
+  void _addContentType(List<Field> headers, String mediaType) {
+    if (!headers.any((header) => header.name.toLowerCase() == 'content-type')) {
+      headers.add(Field('Content-Type', mediaType));
+    }
+  }
+
+  Iterable<Map> _objects(Object? value) =>
+      value is List ? value.whereType<Map>() : const <Map>[];
+}

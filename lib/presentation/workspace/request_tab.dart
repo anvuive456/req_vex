@@ -4,22 +4,29 @@ import '../../application/request_transport.dart';
 import '../../domain/request_data.dart';
 import '../../domain/response_data.dart';
 import 'field_editor.dart';
+import 'workspace_tab.dart';
 
-class RequestTab {
-  RequestTab(RequestData data, {this.savedId, this.name})
-    : method = data.method,
-      url = TextEditingController(text: data.url),
-      body = TextEditingController(text: data.body),
-      params = data.params.map(FieldEditor.new).toList(),
-      headers = data.headers.map(FieldEditor.new).toList();
+class RequestTab implements WorkspaceTab {
+  RequestTab(
+    RequestData data, {
+    this.savedId,
+    this.name,
+    this.historyCollectionId,
+  }) : method = data.method,
+       url = TextEditingController(text: data.url),
+       body = TextEditingController(text: data.body),
+       params = data.params.map(FieldEditor.new).toList(),
+       headers = data.headers.map(FieldEditor.new).toList();
 
   String method;
   String? savedId;
   String? name;
+  final String? historyCollectionId;
   final TextEditingController url;
   final TextEditingController body;
   final List<FieldEditor> params;
   final List<FieldEditor> headers;
+  @override
   bool dirty = false;
   bool copied = false;
   int requestSection = 0;
@@ -29,6 +36,7 @@ class RequestTab {
   ResponseData? response;
   String? error;
 
+  @override
   String get title {
     if (name != null) return name!;
     final uri = Uri.tryParse(url.text.trim());

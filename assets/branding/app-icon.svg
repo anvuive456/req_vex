@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>Req Vex app icon</title>
+  <rect x="16" y="16" width="224" height="224" rx="48" fill="#2C519B"/>
+  <path fill="#FFFFFF" transform="translate(24 24) scale(.8125)" d="M32 32H144L112 64H64V144H32Z M224 224H112L144 192H192V112H224Z M80 152L152 80L176 104L104 176Z"/>
+</svg>

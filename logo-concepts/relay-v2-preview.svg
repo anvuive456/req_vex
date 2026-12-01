@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="954" viewBox="0 0 1600 954"><defs><filter id="grey"><feColorMatrix type="saturate" values="0"/></filter></defs><rect width="1600" height="954" fill="#f7f7f4"/><text x="60" y="78" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="40" font-weight="700" fill="#161616">Req Vex</text><text x="60" y="116" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="20" fill="#6b6b6b">Relay refinement</text><rect x="60" y="150" width="1480" height="744" rx="18" fill="#fff" stroke="#e4e4e0" stroke-width="1"/><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="90" y="190" width="1420" height="300" preserveAspectRatio="xMidYMid meet">
+<path fill="#000" fill-rule="evenodd" d="M32 32H144L112 64H64V144H32Z M224 224H112L144 192H192V112H224Z M80 152L152 80L176 104L104 176Z"/>
+</svg>
+</g><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 742 256" x="90" y="514" width="1420" height="120" preserveAspectRatio="xMidYMid meet">
+<g transform="translate(6 28) scale(.8)"><path fill="#000" fill-rule="evenodd" d="M32 32H144L112 64H64V144H32Z M224 224H112L144 192H192V112H224Z M80 152L152 80L176 104L104 176Z"/></g>
+<g transform="translate(230 72) scale(1.65)"><g fill="none" stroke="#000" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+<path d="M0 58V3H20C44 3 44 31 20 31H0M19 31L40 58"/>
+<path d="M54 41H86V38C86 26 79 21 70 21C60 21 54 29 54 40C54 55 67 64 84 55"/>
+<path d="M137 74V22M137 29Q130 21 120 21C96 21 96 59 120 59Q131 59 137 50"/>
+<path d="M166 3L187 58L208 3"/>
+<path d="M217 41H249V38C249 26 242 21 233 21C223 21 217 29 217 40C217 55 230 64 247 55"/>
+<path d="M264 22L294 58M294 22L264 58"/>
+</g></g>
+</svg>
+</g><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="90" y="660" width="64" height="64" preserveAspectRatio="xMidYMid meet">
+<path fill="#000" fill-rule="evenodd" d="M32 32H144L112 64H64V144H32Z M224 224H112L144 192H192V112H224Z M80 152L152 80L176 104L104 176Z"/>
+</svg>
+</g><text x="122" y="744" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">64px</text><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="180" y="692" width="32" height="32" preserveAspectRatio="xMidYMid meet">
+<path fill="#000" fill-rule="evenodd" d="M32 32H144L112 64H64V144H32Z M224 224H112L144 192H192V112H224Z M80 152L152 80L176 104L104 176Z"/>
+</svg>
+</g><text x="196" y="744" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">32px</text><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="238" y="708" width="16" height="16" preserveAspectRatio="xMidYMid meet">
+<path fill="#000" fill-rule="evenodd" d="M32 32H144L112 64H64V144H32Z M224 224H112L144 192H192V112H224Z M80 152L152 80L176 104L104 176Z"/>
+</svg>
+</g><text x="246" y="744" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">16px</text><text x="90.0" y="780" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="26" font-weight="700" fill="#161616">A · Relay</text><text x="90.0" y="814" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="19" fill="#555">Square footprint with rotational symmetry.</text></svg>

@@ -8,6 +8,9 @@
 /build/
 /coverage/
 
+# zed local config
+.zed
+
 # Local SDK, IDE, and design-tool state
 /.fvm/
 /.idea/

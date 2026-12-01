@@ -1,57 +1,46 @@
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../application/workspace_snapshot.dart';
-import '../../domain/history_entry.dart';
 import '../../domain/request_collection.dart';
-import '../../domain/request_data.dart';
 import '../../domain/saved_request.dart';
 import '../controls/vex_button.dart';
+import '../controls/vex_context_menu.dart';
 import '../controls/vex_input.dart';
+import '../controls/vex_menu.dart';
 import '../theme/vex_theme.dart';
 import 'method_label.dart';
 import 'rail_note.dart';
+import 'request_tab.dart';
+import 'workspace_tab.dart';
+import 'workspace_view_model.dart';
 
 class WorkspaceSidebar extends StatelessWidget {
   const WorkspaceSidebar({
     super.key,
-    required this.snapshot,
-    required this.search,
-    required this.showHistory,
-    required this.expanded,
-    required this.selectedRequestId,
-    required this.storageError,
-    required this.onFilterChanged,
+    required this.model,
     required this.onNewCollection,
+    required this.onNewFolder,
+    required this.onImportCollection,
     required this.onClearHistory,
-    required this.onRetry,
-    required this.onToggleCollection,
     required this.onDeleteCollection,
     required this.onDeleteSaved,
-    required this.onOpenSaved,
-    required this.onOpenHistory,
   });
 
-  final WorkspaceSnapshot? snapshot;
-  final TextEditingController search;
-  final bool showHistory;
-  final Set<String> expanded;
-  final String? selectedRequestId;
-  final String? storageError;
-  final VoidCallback onFilterChanged;
+  final WorkspaceViewModel model;
   final VoidCallback onNewCollection;
+  final VoidCallback onImportCollection;
   final VoidCallback onClearHistory;
-  final VoidCallback onRetry;
-  final ValueChanged<String> onToggleCollection;
-  final ValueChanged<RequestCollection> onDeleteCollection;
+  final ValueChanged<RequestCollection> onNewFolder;
+  final void Function(RequestCollection collection, bool isFolder)
+  onDeleteCollection;
   final void Function(RequestCollection collection, SavedRequest request)
   onDeleteSaved;
-  final ValueChanged<SavedRequest> onOpenSaved;
-  final ValueChanged<RequestData> onOpenHistory;
 
   @override
   Widget build(BuildContext context) {
-    final query = search.text.trim().toLowerCase();
+    final snapshot = model.snapshot;
+    final showHistory = model.showHistory;
+    final storageError = model.storageError;
     return DecoratedBox(
       decoration: const BoxDecoration(
         color: VexTheme.rail,
@@ -74,13 +63,18 @@ class WorkspaceSidebar extends StatelessWidget {
                     style: VexTheme.text(weight: FontWeight.w500, size: 14),
                   ),
                 ),
-                if (!showHistory)
+                if (!showHistory) ...[
+                  VexButton(
+                    label: 'Import collection',
+                    glyph: LucideIcons300.download,
+                    onPress: snapshot == null ? null : onImportCollection,
+                  ),
                   VexButton(
                     label: 'New collection',
                     glyph: LucideIcons300.plus,
                     onPress: snapshot == null ? null : onNewCollection,
-                  )
-                else if (snapshot?.history.isNotEmpty == true)
+                  ),
+                ] else if (snapshot?.history.isNotEmpty == true)
                   VexButton(
                     label: 'Clear history',
                     glyph: LucideIcons300.trash2,
@@ -92,10 +86,10 @@ class WorkspaceSidebar extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
             child: VexInput(
-              controller: search,
+              controller: model.search,
               label: showHistory ? 'Filter history' : 'Filter collections',
               hint: showHistory ? 'Filter history' : 'Filter collections',
-              onChanged: onFilterChanged,
+              onChanged: model.filterChanged,
             ),
           ),
           Expanded(
@@ -108,38 +102,34 @@ class WorkspaceSidebar extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                storageError!,
+                                storageError,
                                 style: VexTheme.text(color: VexTheme.error),
                               ),
                               const SizedBox(height: 8),
                               VexButton(
                                 label: 'Retry',
                                 outline: true,
-                                onPress: onRetry,
+                                onPress: model.openStore,
                               ),
                             ],
                           ),
                         )
                 : showHistory
-                ? _historyList(snapshot!.history, query)
-                : _collectionList(snapshot!.collections, query),
+                ? _historyList()
+                : _collectionList(),
           ),
         ],
       ),
     );
   }
 
-  Widget _historyList(List<HistoryEntry> history, String query) {
-    final entries = history
-        .where(
-          (entry) => '${entry.request.method} ${entry.request.url}'
-              .toLowerCase()
-              .contains(query),
-        )
-        .toList();
+  Widget _historyList() {
+    final entries = model.filteredHistory;
     if (entries.isEmpty) {
       return RailNote(
-        query.isNotEmpty ? 'No matching requests' : 'Sent requests appear here',
+        model.isFiltering
+            ? 'No matching requests'
+            : 'Sent requests appear here',
       );
     }
     return ListView.builder(
@@ -156,7 +146,7 @@ class WorkspaceSidebar extends StatelessWidget {
           label:
               '${entry.request.method} ${entry.request.url}, ${entry.status ?? 'failed'}',
           padding: const EdgeInsets.symmetric(horizontal: 4),
-          onPress: () => onOpenHistory(entry.request),
+          onPress: () => model.openHistory(entry),
           child: SizedBox(
             width: 212,
             child: Column(
@@ -191,24 +181,11 @@ class WorkspaceSidebar extends StatelessWidget {
     );
   }
 
-  Widget _collectionList(
-    List<RequestCollection> savedCollections,
-    String query,
-  ) {
-    final collections = savedCollections
-        .where(
-          (collection) =>
-              collection.name.toLowerCase().contains(query) ||
-              collection.requests.any(
-                (item) =>
-                    item.name.toLowerCase().contains(query) ||
-                    item.request.url.toLowerCase().contains(query),
-              ),
-        )
-        .toList();
+  Widget _collectionList() {
+    final collections = model.filteredCollections;
     if (collections.isEmpty) {
       return RailNote(
-        query.isNotEmpty
+        model.isFiltering
             ? 'No matching collections'
             : 'Save a request to start a collection',
       );
@@ -218,100 +195,136 @@ class WorkspaceSidebar extends StatelessWidget {
       primary: false,
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
       itemCount: collections.length,
-      itemBuilder: (context, index) {
-        final collection = collections[index];
-        final isOpen = query.isNotEmpty || expanded.contains(collection.id);
-        final requests =
-            query.isEmpty || collection.name.toLowerCase().contains(query)
-            ? collection.requests
-            : collection.requests.where(
-                (item) =>
-                    item.name.toLowerCase().contains(query) ||
-                    item.request.url.toLowerCase().contains(query),
-              );
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: VexButton(
-                    label:
-                        '${isOpen ? 'Collapse' : 'Expand'} ${collection.name}',
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    onPress: () => onToggleCollection(collection.id),
-                    child: Row(
-                      children: [
-                        Icon(
-                          isOpen
-                              ? LucideIcons300.chevronDown
-                              : LucideIcons300.chevronRight,
-                          color: VexTheme.subtle,
-                          size: VexTheme.iconSize,
-                        ),
-                        const SizedBox(width: 4),
-                        const Icon(
-                          LucideIcons300.folder,
-                          color: VexTheme.subtle,
-                          size: VexTheme.iconSize,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text(collection.name)),
-                      ],
-                    ),
+      itemBuilder: (context, index) =>
+          _collectionBranch(collections[index], 0, false),
+    );
+  }
+
+  Widget _collectionBranch(
+    RequestCollection collection,
+    int depth,
+    bool ancestorMatches,
+  ) {
+    final isOpen = model.isExpanded(collection.id);
+    final includeAll =
+        ancestorMatches || model.matchesCollectionName(collection);
+    final requests = model.matchingRequests(collection, includeAll: includeAll);
+    final indent = depth.clamp(0, 5) * 12.0;
+    final isFolder = depth > 0;
+    final active = model.activeTab;
+    void toggle() => model.toggleCollection(collection.id);
+    void createFolder() => onNewFolder(collection);
+    void delete() => onDeleteCollection(collection, isFolder);
+
+    return Column(
+      key: ValueKey(collection.id),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(left: indent),
+          child: VexContextMenu(
+            items: [
+              VexMenuItem(
+                label: isFolder ? 'Folder details' : 'Collection details',
+                glyph: LucideIcons300.settings,
+                value: () => model.openCollectionDetails(collection.id),
+              ),
+              VexMenuItem(
+                label: 'New folder',
+                glyph: LucideIcons300.folderPlus,
+                value: createFolder,
+              ),
+              if (!model.isFiltering)
+                VexMenuItem(
+                  label: isOpen ? 'Collapse' : 'Expand',
+                  glyph: isOpen
+                      ? LucideIcons300.chevronUp
+                      : LucideIcons300.chevronDown,
+                  value: toggle,
+                ),
+              VexMenuItem(
+                label: isFolder ? 'Delete folder' : 'Delete collection',
+                glyph: LucideIcons300.trash2,
+                value: delete,
+              ),
+            ],
+            child: VexButton(
+              label: '${isOpen ? 'Collapse' : 'Expand'} ${collection.name}',
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              onPress: toggle,
+              selected:
+                  active is CollectionTab &&
+                  active.collection.id == collection.id,
+              child: Row(
+                children: [
+                  Icon(
+                    isOpen
+                        ? LucideIcons300.chevronDown
+                        : LucideIcons300.chevronRight,
+                    color: VexTheme.subtle,
+                    size: VexTheme.iconSize,
                   ),
-                ),
-                VexButton(
-                  label: 'Delete ${collection.name}',
-                  glyph: LucideIcons300.trash2,
-                  onPress: () => onDeleteCollection(collection),
-                ),
-              ],
+                  const SizedBox(width: 4),
+                  const Icon(
+                    LucideIcons300.folder,
+                    color: VexTheme.subtle,
+                    size: VexTheme.iconSize,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(collection.name)),
+                ],
+              ),
             ),
-            if (isOpen)
-              for (final item in requests)
-                Padding(
-                  key: ValueKey(item.id),
-                  padding: const EdgeInsets.only(left: 20),
+          ),
+        ),
+        if (isOpen)
+          for (final folder in collection.folders)
+            if (includeAll || model.matchesCollection(folder))
+              _collectionBranch(folder, depth + 1, includeAll),
+        if (isOpen)
+          for (final item in requests)
+            Padding(
+              key: ValueKey(item.id),
+              padding: EdgeInsets.only(left: indent + 20),
+              child: VexContextMenu(
+                items: [
+                  VexMenuItem(
+                    label: 'Open request',
+                    value: () => model.openSaved(item),
+                  ),
+                  VexMenuItem(
+                    label: 'Delete request',
+                    glyph: LucideIcons300.trash2,
+                    value: () => onDeleteSaved(collection, item),
+                  ),
+                ],
+                child: VexButton(
+                  label: 'Open ${item.name}',
+                  selected: active is RequestTab && active.savedId == item.id,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  onPress: () => model.openSaved(item),
                   child: Row(
                     children: [
-                      Expanded(
-                        child: VexButton(
-                          label: 'Open ${item.name}',
-                          selected: selectedRequestId == item.id,
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          onPress: () => onOpenSaved(item),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 48,
-                                child: MethodLabel(item.request.method),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(child: Text(item.name)),
-                            ],
-                          ),
-                        ),
+                      SizedBox(
+                        width: 32,
+                        child: MethodLabel(item.request.method),
                       ),
-                      VexButton(
-                        label: 'Delete ${item.name}',
-                        glyph: LucideIcons300.trash2,
-                        onPress: () => onDeleteSaved(collection, item),
-                      ),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(item.name)),
                     ],
                   ),
                 ),
-            if (isOpen && collection.requests.isEmpty)
-              const Padding(
-                padding: EdgeInsets.fromLTRB(24, 4, 8, 8),
-                child: Text(
-                  'No saved requests',
-                  style: TextStyle(color: VexTheme.subtle, fontSize: 11),
-                ),
               ),
-          ],
-        );
-      },
+            ),
+        if (isOpen && collection.requests.isEmpty && collection.folders.isEmpty)
+          Padding(
+            padding: EdgeInsets.fromLTRB(indent + 24, 4, 8, 8),
+            child: Text(
+              depth == 0 ? 'No saved requests' : 'Empty folder',
+              style: const TextStyle(color: VexTheme.subtle, fontSize: 11),
+            ),
+          ),
+      ],
     );
   }
 

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../application/workspace_snapshot.dart';
+import '../domain/collection_settings.dart';
 import '../domain/field.dart';
 import '../domain/history_entry.dart';
 import '../domain/request_collection.dart';
@@ -13,54 +14,110 @@ class WorkspaceJsonCodec {
   WorkspaceSnapshot decode(String contents) {
     final json = jsonDecode(contents) as Map<String, dynamic>;
     return WorkspaceSnapshot(
-      collections: _objects(json['collections']).map(
-        (entry) => RequestCollection(
-          entry['id'] as String,
-          entry['name'] as String,
-          _objects(entry['requests']).map(
-            (item) => SavedRequest(
-              item['id'] as String,
-              item['name'] as String,
-              _request(item['request'] as Map<String, dynamic>),
-            ),
-          ),
-        ),
-      ),
+      collections: _objects(json['collections']).map(_collection),
       history: _objects(json['history']).map(
         (entry) => HistoryEntry(
           _request(entry['request'] as Map<String, dynamic>),
           DateTime.parse(entry['at'] as String),
           entry['status'] as int?,
+          collectionId: entry['collectionId'] as String?,
         ),
       ),
     );
   }
 
   String encode(WorkspaceSnapshot snapshot) => jsonEncode({
-    'collections': [
-      for (final collection in snapshot.collections)
-        {
-          'id': collection.id,
-          'name': collection.name,
-          'requests': [
-            for (final item in collection.requests)
-              {
-                'id': item.id,
-                'name': item.name,
-                'request': _requestJson(item.request),
-              },
-          ],
-        },
-    ],
+    'collections': snapshot.collections.map(_collectionJson).toList(),
     'history': [
       for (final entry in snapshot.history)
         {
           'request': _requestJson(entry.request),
           'at': entry.at.toIso8601String(),
           'status': entry.status,
+          if (entry.collectionId != null) 'collectionId': entry.collectionId,
         },
     ],
   });
+
+  RequestCollection _collection(Map<String, dynamic> entry) =>
+      RequestCollection(
+        entry['id'] as String,
+        entry['name'] as String,
+        _objects(entry['requests']).map(
+          (item) => SavedRequest(
+            item['id'] as String,
+            item['name'] as String,
+            _request(item['request'] as Map<String, dynamic>),
+          ),
+        ),
+        _objects(entry['folders'] ?? const []).map(_collection),
+        _settings(entry['settings'] as Map<String, dynamic>?),
+      );
+
+  Map<String, dynamic> _collectionJson(RequestCollection collection) => {
+    'id': collection.id,
+    'name': collection.name,
+    'requests': [
+      for (final item in collection.requests)
+        {
+          'id': item.id,
+          'name': item.name,
+          'request': _requestJson(item.request),
+        },
+    ],
+    if (collection.folders.isNotEmpty)
+      'folders': collection.folders.map(_collectionJson).toList(),
+    if (_hasSettings(collection.settings))
+      'settings': _settingsJson(collection.settings),
+  };
+
+  CollectionSettings _settings(Map<String, dynamic>? json) {
+    if (json == null) return const CollectionSettings();
+    final auth = (json['auth'] as Map<String, dynamic>?) ?? const {};
+    final environments =
+        (json['environments'] as Map<String, dynamic>?) ?? const {};
+    return CollectionSettings(
+      description: json['description'] as String? ?? '',
+      variables: _variables(json['variables']),
+      environments: Map.unmodifiable(
+        environments.map(
+          (name, variables) => MapEntry(name, _variables(variables)),
+        ),
+      ),
+      activeEnvironment: json['activeEnvironment'] as String?,
+      auth: CollectionAuth(
+        type:
+            CollectionAuthType.values
+                .where((type) => type.name == auth['type'])
+                .firstOrNull ??
+            CollectionAuthType.inherit,
+        key: auth['key'] as String? ?? '',
+        value: auth['value'] as String? ?? '',
+      ),
+    );
+  }
+
+  Map<String, String> _variables(Object? value) => Map.unmodifiable(
+    (value as Map<String, dynamic>?)?.cast<String, String>() ?? const {},
+  );
+
+  bool _hasSettings(CollectionSettings settings) =>
+      settings.description.isNotEmpty ||
+      settings.variables.isNotEmpty ||
+      settings.environments.isNotEmpty ||
+      settings.auth.type != CollectionAuthType.inherit;
+
+  Map<String, dynamic> _settingsJson(CollectionSettings settings) => {
+    'description': settings.description,
+    'variables': settings.variables,
+    'environments': settings.environments,
+    'activeEnvironment': settings.activeEnvironment,
+    'auth': {
+      'type': settings.auth.type.name,
+      'key': settings.auth.key,
+      'value': settings.auth.value,
+    },
+  };
 
   Iterable<Map<String, dynamic>> _objects(Object? value) =>
       (value as List).cast<Map<String, dynamic>>();

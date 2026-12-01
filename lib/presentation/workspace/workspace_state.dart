@@ -1,105 +1,141 @@
 part of 'workspace.dart';
 
 class _WorkspaceState extends State<Workspace> {
-  final _tabs = [RequestTab(const RequestData())];
-  final _expanded = <String>{};
-  final _search = TextEditingController();
-  WorkspaceSession? _session;
-  String? _storageError;
-  String? _writeError;
-  bool _history = false;
-  bool _narrowSidebarOpen = false;
-  bool _requestVisible = true;
-  bool _responseVisible = true;
-  int _active = 0;
-  double _split = 0.5;
-
-  RequestTab? get _tab => _tabs.isEmpty ? null : _tabs[_active];
+  late final WorkspaceViewModel _model;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_openStore());
+    _model = WorkspaceViewModel(
+      widget.repository,
+      widget.transport,
+      widget.importer,
+    );
+    unawaited(_model.openStore());
   }
 
   @override
   void dispose() {
-    _search.dispose();
-    for (final tab in _tabs) {
-      tab.dispose();
-    }
+    _model.dispose();
     super.dispose();
   }
 
-  Future<void> _openStore() async {
-    setState(() => _storageError = null);
-    try {
-      final session = await WorkspaceSession.open(widget.repository);
-      if (!mounted) return;
-      setState(() {
-        _session = session;
-        _expanded.addAll(session.snapshot.collections.map((item) => item.id));
-      });
-    } catch (_) {
-      if (mounted) {
-        setState(() => _storageError = 'Local storage could not be opened.');
-      }
-    }
-  }
-
-  Future<void> _persist() async {
-    try {
-      await _session?.persist();
-      if (mounted && _writeError != null) setState(() => _writeError = null);
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => _writeError = 'Workspace changes could not be written to disk.',
-        );
-      }
-    }
-  }
-
-  void _open(RequestData data, {SavedRequest? saved}) {
-    setState(() {
-      final existing = saved == null
-          ? -1
-          : _tabs.indexWhere((tab) => tab.savedId == saved.id);
-      if (existing >= 0) {
-        _active = existing;
-      } else {
-        _tabs.add(RequestTab(data, savedId: saved?.id, name: saved?.name));
-        _active = _tabs.length - 1;
-      }
-      _narrowSidebarOpen = false;
-    });
-  }
-
-  void _newRequest() => _open(const RequestData());
-
-  void _edited(RequestTab tab) => setState(() {
-    tab.dirty = true;
-    if (tab.operation == null) tab.error = null;
-  });
-
-  Future<void> _close(RequestTab tab) async {
-    if (tab.dirty) {
-      final ok = await _confirm(
+  Future<void> _close(WorkspaceTab tab) async {
+    if (tab is RequestTab && tab.dirty) {
+      final confirmed = await _confirm(
         'Discard unsaved changes?',
         'Changes to ${tab.title} will be discarded.',
         'Discard',
       );
-      if (ok != true) return;
+      if (confirmed != true) return;
     }
-    if (!mounted || !_tabs.contains(tab)) return;
-    setState(() {
-      final index = _tabs.indexOf(tab);
-      _tabs.removeAt(index);
-      if (index < _active || _active >= _tabs.length) {
-        _active = math.max(0, _active - 1);
-      }
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) => tab.dispose());
+    if (mounted) _model.closeTab(tab);
+  }
+
+  Future<void> _newCollection() async {
+    final choice = await _nameDialog(
+      title: 'New collection',
+      label: 'Collection name',
+      action: 'Create',
+    );
+    if (mounted && choice != null) await _model.createCollection(choice.name);
+  }
+
+  Future<void> _importCollection() async {
+    final collection = await showGeneralDialog<ImportedCollection>(
+      context: context,
+      barrierLabel: 'Cancel',
+      barrierDismissible: true,
+      barrierColor: VexTheme.shell.withAlpha(0x60),
+      pageBuilder: (context, _, _) =>
+          ImportCollectionDialog(load: _model.loadCollection),
+    );
+    if (mounted && collection != null) {
+      await _model.importCollection(collection);
+    }
+  }
+
+  Future<void> _newFolder(RequestCollection parent) async {
+    final choice = await _nameDialog(
+      title: 'New folder',
+      label: 'Folder name',
+      action: 'Create',
+    );
+    if (mounted && choice != null) {
+      await _model.createFolder(parent.id, choice.name);
+    }
+  }
+
+  Future<void> _deleteCollection(
+    RequestCollection collection,
+    bool isFolder,
+  ) async {
+    final kind = isFolder ? 'folder' : 'collection';
+    final requestCount = collection.tree.fold(
+      0,
+      (total, item) => total + item.requests.length,
+    );
+    final confirmed = await _confirm(
+      'Delete $kind?',
+      '${collection.name} and its contents will be removed, including $requestCount saved requests.',
+      'Delete',
+    );
+    if (mounted && confirmed == true) {
+      await _model.deleteCollection(collection.id);
+    }
+  }
+
+  Future<void> _deleteSaved(
+    RequestCollection collection,
+    SavedRequest request,
+  ) async {
+    final confirmed = await _confirm(
+      'Delete saved request?',
+      '${request.name} will be removed from ${collection.name}.',
+      'Delete',
+    );
+    if (mounted && confirmed == true) {
+      await _model.deleteSaved(collection.id, request.id);
+    }
+  }
+
+  Future<void> _save(RequestTab tab) async {
+    final snapshot = _model.snapshot;
+    if (snapshot == null || await _model.updateSaved(tab)) return;
+    if (!mounted || !_model.tabs.contains(tab)) return;
+    final choice = await _nameDialog(
+      title: 'Save request',
+      label: 'Request name',
+      action: 'Save',
+      initial: tab.title == 'Untitled' ? '' : tab.title,
+      destinations: snapshot.collections,
+    );
+    if (mounted && choice != null) {
+      await _model.saveNew(
+        tab,
+        name: choice.name,
+        collectionId: choice.destination?.id,
+        newCollection: choice.newCollection,
+      );
+    }
+  }
+
+  Future<void> _clearHistory() async {
+    final confirmed = await _confirm(
+      'Clear request history?',
+      'Recent requests will be removed from this device.',
+      'Clear',
+    );
+    if (mounted && confirmed == true) await _model.clearHistory();
+  }
+
+  Future<void> _copy(RequestTab tab) async {
+    final response = tab.response;
+    final section = tab.responseSection;
+    final text = _model.responseText(tab);
+    if (text == null) return;
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) _model.markCopied(tab, response, section);
   }
 
   Future<bool?> _confirm(String title, String description, String action) =>
@@ -132,96 +168,6 @@ class _WorkspaceState extends State<Workspace> {
         ),
       );
 
-  Future<void> _newCollection() async {
-    final session = _session;
-    if (session == null) return;
-    final choice = await _nameDialog(
-      title: 'New collection',
-      label: 'Collection name',
-      action: 'Create',
-    );
-    if (!mounted || choice == null) return;
-    setState(() {
-      final collection = session.createCollection(choice.name);
-      _expanded.add(collection.id);
-      _history = false;
-      _search.clear();
-    });
-    await _persist();
-  }
-
-  Future<void> _deleteCollection(RequestCollection collection) async {
-    final confirmed = await _confirm(
-      'Delete collection?',
-      'The collection and its ${collection.requests.length} saved requests will be removed.',
-      'Delete',
-    );
-    if (!mounted || confirmed != true) return;
-    setState(() {
-      _session?.deleteCollection(collection.id);
-      _expanded.remove(collection.id);
-      for (final item in collection.requests) {
-        _detach(item.id);
-      }
-    });
-    await _persist();
-  }
-
-  void _detach(String id) {
-    for (final tab in _tabs.where((tab) => tab.savedId == id)) {
-      tab.savedId = null;
-      tab.dirty = true;
-    }
-  }
-
-  Future<void> _deleteSaved(
-    RequestCollection collection,
-    SavedRequest request,
-  ) async {
-    final confirmed = await _confirm(
-      'Delete saved request?',
-      '${request.name} will be removed from ${collection.name}.',
-      'Delete',
-    );
-    if (!mounted || confirmed != true) return;
-    setState(() {
-      _session?.deleteRequest(collection.id, request.id);
-      _detach(request.id);
-    });
-    await _persist();
-  }
-
-  Future<void> _save(RequestTab tab) async {
-    final session = _session;
-    if (session == null) return;
-    if (session.updateRequest(tab.savedId, tab.data)) {
-      setState(() => tab.dirty = false);
-      await _persist();
-      return;
-    }
-
-    final choice = await _nameDialog(
-      title: 'Save request',
-      label: 'Request name',
-      action: 'Save',
-      initial: tab.title == 'Untitled' ? '' : tab.title,
-      destinations: session.snapshot.collections,
-    );
-    if (!mounted || choice == null || !_tabs.contains(tab)) return;
-    setState(() {
-      final collection =
-          choice.destination ?? session.createCollection(choice.newCollection!);
-      final saved = session.addRequest(collection.id, choice.name, tab.data);
-      _expanded.add(collection.id);
-      _history = false;
-      _search.clear();
-      tab.savedId = saved.id;
-      tab.name = saved.name;
-      tab.dirty = false;
-    });
-    await _persist();
-  }
-
   Future<NameChoice?> _nameDialog({
     required String title,
     required String label,
@@ -242,116 +188,15 @@ class _WorkspaceState extends State<Workspace> {
     ),
   );
 
-  Future<void> _send(RequestTab tab) async {
-    if (tab.operation != null) return;
-    final data = tab.data;
-    try {
-      data.uri;
-    } on FormatException catch (error) {
-      setState(() {
-        tab.error = error.message;
-        tab.response = null;
-        tab.showResponse = true;
-      });
-      return;
-    }
-
-    final started = DateTime.now();
-    final operation = widget.transport.start(data);
-    setState(() {
-      tab.operation = operation;
-      tab.response = null;
-      tab.error = null;
-      tab.copied = false;
-      tab.showResponse = true;
-      tab.responseSection = 0;
-    });
-
-    ResponseData? response;
-    String? error;
-    try {
-      response = await operation.response;
-    } on RequestFailure catch (failure) {
-      error = switch (failure.kind) {
-        RequestFailureKind.timeout =>
-          'The server did not finish responding within 30 seconds.',
-        RequestFailureKind.tls =>
-          'The TLS handshake failed. Check the server certificate.',
-        RequestFailureKind.connection => 'Connection failed. ${failure.detail}',
-        RequestFailureKind.invalid => failure.detail,
-        RequestFailureKind.unknown => 'Request failed. ${failure.detail}',
-      };
-    } catch (exception) {
-      error = 'Request failed. $exception';
-    }
-    if (!mounted || !_tabs.contains(tab) || tab.operation != operation) return;
-    setState(() {
-      tab.operation = null;
-      tab.response = response;
-      tab.error = error;
-      _session?.recordExchange(data, started, response?.status);
-    });
-    await _persist();
-  }
-
-  void _cancel(RequestTab tab) {
-    tab.operation?.cancel();
-    setState(() {
-      tab.operation = null;
-      tab.error = 'Request canceled.';
-    });
-  }
-
-  Future<void> _copy(RequestTab tab) async {
-    final response = tab.response;
-    if (response == null) return;
-    final text = tab.responseSection == 0
-        ? response.body
-        : response.headers
-              .map((item) => '${item.name}: ${item.value}')
-              .join('\n');
-    await Clipboard.setData(ClipboardData(text: text));
-    if (mounted && _tabs.contains(tab) && tab.response == response) {
-      setState(() => tab.copied = true);
-    }
-  }
-
-  Future<void> _clearHistory() async {
-    final ok = await _confirm(
-      'Clear request history?',
-      'Recent requests will be removed from this device.',
-      'Clear',
-    );
-    if (!mounted || ok != true) return;
-    setState(() => _session?.clearHistory());
-    await _persist();
-  }
-
   Widget _navigation({required bool compact}) {
     Widget destination(String label, IconData icon, {required bool history}) {
-      return RawTooltip(
-        semanticsTooltip: null,
-        hoverDelay: const Duration(milliseconds: 400),
-        tooltipBuilder: (context, animation) => DecoratedBox(
-          decoration: BoxDecoration(
-            color: VexTheme.shell,
-            borderRadius: BorderRadius.circular(VexTheme.controlRadius),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Text(label, style: VexTheme.text(color: VexTheme.shellText)),
-          ),
-        ),
-        child: VexButton(
-          label: label,
-          glyph: icon,
-          selected: (!compact || _narrowSidebarOpen) && _history == history,
-          onPress: () => setState(() {
-            if (_history != history) _search.clear();
-            _history = history;
-            _narrowSidebarOpen = compact;
-          }),
-        ),
+      return VexButton(
+        label: label,
+        glyph: icon,
+        selected:
+            (!compact || _model.narrowSidebarOpen) &&
+            _model.showHistory == history,
+        onPress: () => _model.navigate(history: history, compact: compact),
       );
     }
 
@@ -380,106 +225,118 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Widget _sidebar() => WorkspaceSidebar(
-    snapshot: _session?.snapshot,
-    search: _search,
-    showHistory: _history,
-    expanded: _expanded,
-    selectedRequestId: _tab?.savedId,
-    storageError: _storageError,
-    onFilterChanged: () => setState(() {}),
+    model: _model,
     onNewCollection: _newCollection,
+    onNewFolder: _newFolder,
+    onImportCollection: _importCollection,
     onClearHistory: _clearHistory,
-    onRetry: _openStore,
-    onToggleCollection: (id) => setState(() {
-      if (!_expanded.remove(id)) _expanded.add(id);
-    }),
     onDeleteCollection: _deleteCollection,
     onDeleteSaved: _deleteSaved,
-    onOpenSaved: (item) => _open(item.request, saved: item),
-    onOpenHistory: _open,
   );
 
   Widget _requestPanel(RequestTab tab) => RequestPanel(
+    onAddField: (header) => _model.addField(tab, header: header),
+    onRemoveField: (field, header) =>
+        _model.removeField(tab, field, header: header),
     tab: tab,
-    onSelect: (index) => setState(() => tab.requestSection = index),
-    onEdited: () => _edited(tab),
+    onSelect: (index) => _model.selectRequestSection(tab, index),
+    onEdited: () => _model.edit(tab),
   );
 
   Widget _responsePanel(RequestTab tab) => ResponsePanel(
     tab: tab,
-    onSelect: (index) => setState(() {
-      tab.responseSection = index;
-      tab.copied = false;
-    }),
+    onSelect: (index) => _model.selectResponseSection(tab, index),
     onCopy: () => _copy(tab),
   );
 
-  Widget _main(RequestTab? tab) => Column(
+  Widget _main(WorkspaceTab? active, RequestTab? tab) => Column(
     children: [
-      RequestTabBar(
-        tabs: _tabs,
-        active: tab,
-        onSelect: (index) => setState(() => _active = index),
+      WorkspaceTabBar(
+        tabs: _model.tabs,
+        active: active,
+        onSelect: _model.selectTab,
         onClose: _close,
-        onNewRequest: _newRequest,
+        onNewRequest: _model.newRequest,
       ),
-      if (tab == null)
+      if (active == null)
         Expanded(
           child: EmptyPanel(
-            title: 'No open requests',
-            detail: 'Open a saved request or start a new one',
+            title: 'No open tabs',
+            detail:
+                'Open a collection or request from the sidebar, or start a new request',
             action: VexButton(
               label: 'New request',
               glyph: LucideIcons300.plus,
               primary: true,
-              onPress: _newRequest,
+              onPress: _model.newRequest,
               child: const Text('New request'),
             ),
           ),
         )
       else
         Expanded(
-          child: Column(
-            key: ObjectKey(tab),
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              RequestComposer(
-                tab: tab,
-                onMethodChanged: (method) {
-                  tab.method = method;
-                  _edited(tab);
-                },
-                onEdited: () => _edited(tab),
-                onSend: () => _send(tab),
-                onCancel: () => _cancel(tab),
-                onSave: _session == null ? null : () => _save(tab),
-              ),
-              Expanded(
-                child: RequestWorkArea(
-                  request: _requestPanel(tab),
-                  response: _responsePanel(tab),
-                  requestVisible: _requestVisible,
-                  responseVisible: _responseVisible,
-                  showResponse: tab.showResponse,
-                  split: _split,
-                  onPaneSelected: (index) =>
-                      setState(() => tab.showResponse = index == 1),
-                  onSplitChanged: (split) => setState(() => _split = split),
+              for (final details in _model.tabs.whereType<CollectionTab>())
+                Visibility(
+                  key: ObjectKey(details),
+                  visible: identical(details, active),
+                  maintainState: true,
+                  child: CollectionDetails(
+                    collection: details.collection,
+                    onEdited: () => _model.editCollection(details),
+                    onSave: (name, settings) =>
+                        _model.saveCollectionSettings(details, name, settings),
+                  ),
                 ),
-              ),
+              if (tab != null) _requestContent(tab),
             ],
           ),
         ),
     ],
   );
 
+  Widget _requestContent(RequestTab tab) => Column(
+    key: ObjectKey(tab),
+    children: [
+      RequestComposer(
+        tab: tab,
+        onMethodChanged: (method) => _model.changeMethod(tab, method),
+        onEdited: () => _model.edit(tab),
+        onSend: () => _model.send(tab),
+        onCancel: () => _model.cancel(tab),
+        onSave: _model.snapshot == null ? null : () => _save(tab),
+      ),
+      Expanded(
+        child: RequestWorkArea(
+          request: _requestPanel(tab),
+          response: _responsePanel(tab),
+          requestVisible: _model.requestVisible,
+          responseVisible: _model.responseVisible,
+          showResponse: tab.showResponse,
+          split: _model.split,
+          onPaneSelected: (index) => _model.selectPane(tab, index),
+          onSplitChanged: _model.changeSplit,
+        ),
+      ),
+    ],
+  );
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _model,
+    builder: (context, _) => _buildWorkspace(),
+  );
+
+  Widget _buildWorkspace() {
     final meta = Platform.isMacOS;
-    final tab = _tab;
+    final active = _model.activeTab;
+    final tab = active is RequestTab ? active : null;
     return CallbackShortcuts(
       bindings: {
         SingleActivator(LogicalKeyboardKey.keyN, meta: meta, control: !meta):
-            _newRequest,
+            _model.newRequest,
         SingleActivator(
           LogicalKeyboardKey.keyS,
           meta: meta,
@@ -492,14 +349,14 @@ class _WorkspaceState extends State<Workspace> {
           meta: meta,
           control: !meta,
         ): () {
-          if (tab != null) unawaited(_send(tab));
+          if (tab != null) unawaited(_model.send(tab));
         },
         SingleActivator(
           LogicalKeyboardKey.keyW,
           meta: meta,
           control: !meta,
         ): () {
-          if (tab != null) unawaited(_close(tab));
+          if (active != null) unawaited(_close(active));
         },
       },
       child: Focus(
@@ -521,13 +378,11 @@ class _WorkspaceState extends State<Workspace> {
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              _main(tab),
-                              if (compact && _narrowSidebarOpen) ...[
+                              _main(active, tab),
+                              if (compact && _model.narrowSidebarOpen) ...[
                                 Positioned.fill(
                                   child: GestureDetector(
-                                    onTap: () => setState(
-                                      () => _narrowSidebarOpen = false,
-                                    ),
+                                    onTap: _model.dismissSidebar,
                                     child: ColoredBox(
                                       color: VexTheme.shell.withAlpha(0x30),
                                     ),
@@ -547,23 +402,20 @@ class _WorkspaceState extends State<Workspace> {
                       ],
                     ),
                   ),
-                  if (_writeError != null)
-                    StorageNotice(message: _writeError!, retry: _persist),
+                  if (_model.writeError != null)
+                    StorageNotice(
+                      message: _model.writeError!,
+                      retry: _model.persist,
+                    ),
                   WorkspaceFooter(
-                    requestVisible: _requestVisible,
-                    responseVisible: _responseVisible,
+                    requestVisible: _model.requestVisible,
+                    responseVisible: _model.responseVisible,
                     onToggleRequest: tab == null
                         ? null
-                        : () => setState(() {
-                            _requestVisible = !_requestVisible;
-                            if (_requestVisible) tab.showResponse = false;
-                          }),
+                        : () => _model.toggleRequest(tab),
                     onToggleResponse: tab == null
                         ? null
-                        : () => setState(() {
-                            _responseVisible = !_responseVisible;
-                            if (_responseVisible) tab.showResponse = true;
-                          }),
+                        : () => _model.toggleResponse(tab),
                   ),
                 ],
               );

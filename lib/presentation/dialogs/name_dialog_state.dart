@@ -3,7 +3,7 @@ part of 'name_dialog.dart';
 class _NameDialogState extends State<NameDialog> {
   late final _name = TextEditingController(text: widget.initial);
   final _collection = TextEditingController();
-  late String? _destination = widget.destinations?.firstOrNull?.id;
+  late RequestCollection? _destination = widget.destinations?.firstOrNull;
 
   bool get _needsCollection =>
       widget.destinations != null && _destination == null;
@@ -13,16 +13,24 @@ class _NameDialogState extends State<NameDialog> {
 
   void _submit() {
     if (!_valid) return;
-    final destination = widget.destinations
-        ?.where((item) => item.id == _destination)
-        .firstOrNull;
     Navigator.of(context).pop(
       NameChoice(
         _name.text.trim(),
-        destination,
+        _destination,
         _needsCollection ? _collection.text.trim() : null,
       ),
     );
+  }
+
+  Iterable<({RequestCollection item, String label})> _choices(
+    Iterable<RequestCollection> nodes, [
+    String parent = '',
+  ]) sync* {
+    for (final node in nodes) {
+      final label = parent.isEmpty ? node.name : '$parent / ${node.name}';
+      yield (item: node, label: label);
+      yield* _choices(node.folders, label);
+    }
   }
 
   @override
@@ -53,7 +61,7 @@ class _NameDialogState extends State<NameDialog> {
         if (destinations != null && destinations.isNotEmpty) ...[
           const SizedBox(height: 12),
           Text(
-            'Collection',
+            'Collection or folder',
             style: VexTheme.text(size: 12, weight: FontWeight.w600),
           ),
           const SizedBox(height: 5),
@@ -63,13 +71,13 @@ class _NameDialogState extends State<NameDialog> {
               primary: false,
               shrinkWrap: true,
               children: [
-                for (final item in destinations)
+                for (final choice in _choices(destinations))
                   VexButton(
-                    label: item.name,
+                    label: choice.label,
                     glyph: LucideIcons300.folder,
-                    selected: _destination == item.id,
-                    onPress: () => setState(() => _destination = item.id),
-                    child: Text(item.name),
+                    selected: _destination == choice.item,
+                    onPress: () => setState(() => _destination = choice.item),
+                    child: Text(choice.label),
                   ),
                 VexButton(
                   label: 'New collection',
