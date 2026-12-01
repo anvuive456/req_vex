@@ -13,6 +13,7 @@ class RequestComposer extends StatelessWidget {
   const RequestComposer({
     super.key,
     required this.tab,
+    required this.variables,
     required this.onMethodChanged,
     required this.onEdited,
     required this.onSend,
@@ -21,6 +22,7 @@ class RequestComposer extends StatelessWidget {
   });
 
   final RequestTab tab;
+  final Map<String, String> variables;
   final ValueChanged<String> onMethodChanged;
   final VoidCallback onEdited;
   final VoidCallback onSend;
@@ -44,6 +46,7 @@ class RequestComposer extends StatelessWidget {
               child: VexButton(
                 label: 'HTTP method, ${tab.method}',
                 outline: true,
+                backgroundColor: VexTheme.paper,
                 height: 36,
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 onPress: () async {
@@ -51,6 +54,7 @@ class RequestComposer extends StatelessWidget {
                     buttonContext,
                     methods,
                     tab.method,
+                    itemBuilder: MethodLabel.new,
                   );
                   if (context.mounted && next != null && next != tab.method) {
                     onMethodChanged(next);
@@ -73,6 +77,7 @@ class RequestComposer extends StatelessWidget {
           Expanded(
             child: VexInput(
               controller: tab.url,
+              variables: variables,
               label: 'Request URL',
               hint: 'https://api.example.com/resource',
               code: true,

@@ -128,6 +128,22 @@ class WorkspaceJsonCodec {
     params: _fields(json['params'] as List),
     headers: _fields(json['headers'] as List),
     body: json['body'] as String,
+    bodyMode:
+        RequestBodyMode.values
+            .where((mode) => mode.name == json['bodyMode'])
+            .firstOrNull ??
+        RequestBodyMode.raw,
+    bodyFields: [
+      for (final row in (json['bodyFields'] as List? ?? const []).cast<List>())
+        RequestBodyField(
+          row[0] as String,
+          row[1] as String,
+          type: row.length > 2 && row[2] == RequestBodyFieldType.file.name
+              ? RequestBodyFieldType.file
+              : RequestBodyFieldType.text,
+          filePath: row.length > 3 ? row[3] as String : '',
+        ),
+    ],
   );
 
   List<Field> _fields(List<dynamic> values) => [
@@ -141,6 +157,21 @@ class WorkspaceJsonCodec {
     'params': _fieldJson(request.params),
     'headers': _fieldJson(request.headers),
     'body': request.body,
+    if (request.bodyMode != RequestBodyMode.raw)
+      'bodyMode': request.bodyMode.name,
+    if (request.bodyFields.isNotEmpty)
+      'bodyFields': [
+        for (final field in request.bodyFields)
+          [
+            field.name,
+            field.value,
+            if (field.type == RequestBodyFieldType.file ||
+                field.filePath.isNotEmpty) ...[
+              field.type.name,
+              field.filePath,
+            ],
+          ],
+      ],
   };
 
   List<List<String>> _fieldJson(List<Field> fields) => [

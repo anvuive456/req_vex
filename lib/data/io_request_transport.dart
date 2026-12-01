@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:http/http.dart' as http;
+
 import '../application/request_failure.dart';
 import '../application/request_failure_kind.dart';
 import '../application/request_transport.dart';
@@ -46,15 +48,64 @@ class IoRequestTransport implements RequestTransport {
 
   Future<ResponseData> _send(HttpClient client, RequestData data) async {
     final stopwatch = Stopwatch()..start();
-    final request = await client.openUrl(data.method, data.uri);
-    request.followRedirects = false;
-    for (final field in data.headers) {
-      if (field.name.trim().isNotEmpty) {
-        request.headers.add(field.name.trim(), field.value);
+    final uri = data.uri;
+    final fields = data.bodyFields.where(
+      (field) => field.name.trim().isNotEmpty,
+    );
+    final text = switch (data.bodyMode) {
+      RequestBodyMode.raw || RequestBodyMode.json => data.body,
+      RequestBodyMode.formData => '',
+      RequestBodyMode.urlEncoded =>
+        fields
+            .where((field) => field.type == RequestBodyFieldType.text)
+            .map(
+              (field) =>
+                  '${Uri.encodeQueryComponent(field.name)}=${Uri.encodeQueryComponent(field.value)}',
+            )
+            .join('&'),
+    };
+    if (data.bodyMode == RequestBodyMode.json && text.isNotEmpty) {
+      try {
+        jsonDecode(text);
+      } on FormatException {
+        throw const FormatException('Request body is not valid JSON.');
       }
     }
-    if (data.body.isNotEmpty) {
-      request.add(utf8.encode(data.body));
+    final multipart = data.bodyMode == RequestBodyMode.formData
+        ? await _multipart(data.method, uri, fields)
+        : null;
+    final bodyStream = multipart?.finalize();
+
+    final request = await client.openUrl(data.method, uri);
+    request.followRedirects = false;
+    for (final field in data.headers) {
+      final name = field.name.trim();
+      if (name.isEmpty) continue;
+      if (multipart != null &&
+          (name.toLowerCase() == HttpHeaders.contentTypeHeader ||
+              name.toLowerCase() == HttpHeaders.contentLengthHeader)) {
+        continue;
+      }
+      request.headers.add(name, field.value);
+    }
+    if (multipart != null) {
+      request.headers.set(
+        HttpHeaders.contentTypeHeader,
+        multipart.headers[HttpHeaders.contentTypeHeader]!,
+      );
+      request.contentLength = multipart.contentLength;
+      await request.addStream(bodyStream!);
+    } else {
+      final contentType = switch (data.bodyMode) {
+        RequestBodyMode.json => 'application/json',
+        RequestBodyMode.urlEncoded => 'application/x-www-form-urlencoded',
+        _ => null,
+      };
+      if (contentType != null &&
+          request.headers[HttpHeaders.contentTypeHeader] == null) {
+        request.headers.set(HttpHeaders.contentTypeHeader, contentType);
+      }
+      if (text.isNotEmpty) request.add(utf8.encode(text));
     }
     final response = await request.close();
     final headers = <Field>[];
@@ -92,9 +143,40 @@ class IoRequestTransport implements RequestTransport {
       elapsed: stopwatch.elapsed,
       bytes: total,
       body: body,
+      rawBody: rawBody,
       headers: headers,
       truncated: truncated,
       isJson: isJson,
+      sourceUri: uri,
     );
+  }
+
+  Future<http.MultipartRequest> _multipart(
+    String method,
+    Uri uri,
+    Iterable<RequestBodyField> fields,
+  ) async {
+    final multipart = http.MultipartRequest(method, uri);
+    for (final field in fields) {
+      if (field.type == RequestBodyFieldType.text) {
+        multipart.files.add(
+          http.MultipartFile.fromString(field.name, field.value),
+        );
+        continue;
+      }
+      if (field.filePath.isEmpty) {
+        throw FormatException('Choose a file for "${field.name}".');
+      }
+      try {
+        multipart.files.add(
+          await http.MultipartFile.fromPath(field.name, field.filePath),
+        );
+      } on FileSystemException {
+        throw FormatException(
+          'Could not read the file for "${field.name}". Choose it again.',
+        );
+      }
+    }
+    return multipart;
   }
 }

@@ -2,10 +2,13 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 
 import '../../domain/collection_settings.dart';
+import '../../domain/field.dart';
 import '../../domain/request_collection.dart';
 import '../controls/vex_button.dart';
 import '../controls/vex_input.dart';
 import '../theme/vex_theme.dart';
+import 'field_editor.dart';
+import 'field_table.dart';
 import 'section_tabs.dart';
 
 class CollectionDetails extends StatefulWidget {
@@ -27,14 +30,12 @@ class CollectionDetails extends StatefulWidget {
 class _CollectionDetailsState extends State<CollectionDetails> {
   late final _name = TextEditingController(text: widget.collection.name);
   late final _description = TextEditingController(text: _settings.description);
-  late final _variables = TextEditingController(
-    text: _variableText(_settings.variables),
-  );
+  late final _variables = _variableEditors(_settings.variables);
   late final _authKey = TextEditingController(text: _settings.auth.key);
   late final _authValue = TextEditingController(text: _settings.auth.value);
   late final _environments = [
     for (final entry in _settings.environments.entries)
-      _EnvironmentEditor(entry.key, _variableText(entry.value)),
+      _EnvironmentEditor(entry.key, entry.value),
   ];
   late _EnvironmentEditor? _active = _environments
       .where((item) => item.name.text == _settings.activeEnvironment)
@@ -48,26 +49,19 @@ class _CollectionDetailsState extends State<CollectionDetails> {
 
   CollectionSettings get _settings => widget.collection.settings;
 
-  static String _variableText(Map<String, String> values) =>
-      values.entries.map((item) => '${item.key}=${item.value}').join('\n');
-
-  Map<String, String> _parseVariables(String input, String label) {
+  Map<String, String> _readVariables(List<FieldEditor> rows, String label) {
     final values = <String, String>{};
-    final lines = input.split('\n');
     final validKey = RegExp(r'^[\w.-]+$');
-    for (var index = 0; index < lines.length; index++) {
-      final line = lines[index];
-      if (line.trim().isEmpty) continue;
-      final separator = line.indexOf('=');
-      final key = separator < 0 ? '' : line.substring(0, separator).trim();
+    for (final (index, row) in rows.indexed) {
+      final key = row.name.text.trim();
+      final value = row.value.text;
+      if (key.isEmpty && value.isEmpty) continue;
       if (!validKey.hasMatch(key) || values.containsKey(key)) {
         throw FormatException(
-          '$label, line ${index + 1}. Use a unique name=value entry.',
+          '$label, row ${index + 1}. Enter a unique variable name using letters, numbers, underscores, hyphens, or periods.',
         );
       }
-      values[key] = line
-          .substring(separator + 1)
-          .replaceFirst(RegExp(r'\r$'), '');
+      values[key] = value;
     }
     return Map.unmodifiable(values);
   }
@@ -86,11 +80,11 @@ class _CollectionDetailsState extends State<CollectionDetails> {
         if (profile.isEmpty || environments.containsKey(profile)) {
           throw const FormatException('Give every environment a unique name.');
         }
-        environments[profile] = _parseVariables(editor.variables.text, profile);
+        environments[profile] = _readVariables(editor.variables, profile);
       }
       settings = CollectionSettings(
         description: _description.text.trim(),
-        variables: _parseVariables(_variables.text, 'Collection variables'),
+        variables: _readVariables(_variables, 'Collection variables'),
         environments: Map.unmodifiable(environments),
         activeEnvironment: _active?.name.text.trim(),
         auth: CollectionAuth(
@@ -121,14 +115,11 @@ class _CollectionDetailsState extends State<CollectionDetails> {
 
   @override
   void dispose() {
-    for (final controller in [
-      _name,
-      _description,
-      _variables,
-      _authKey,
-      _authValue,
-    ]) {
+    for (final controller in [_name, _description, _authKey, _authValue]) {
       controller.dispose();
+    }
+    for (final variable in _variables) {
+      variable.dispose();
     }
     for (final environment in _environments) {
       environment.dispose();
@@ -142,7 +133,7 @@ class _CollectionDetailsState extends State<CollectionDetails> {
     for (var index = 2; used.contains(name); index++) {
       name = 'Environment $index';
     }
-    final editor = _EnvironmentEditor(name, '');
+    final editor = _EnvironmentEditor(name, const {});
     setState(() {
       if (_environments.isEmpty) _active = editor;
       _environments.add(editor);
@@ -219,77 +210,165 @@ class _CollectionDetailsState extends State<CollectionDetails> {
     );
   }
 
+  Widget _inset(Widget child) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 620),
+        child: child,
+      ),
+    ),
+  );
+
   Widget _environmentFields() {
     final editing = _editing ?? _active ?? _environments.firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        Text(
-          'The active environment overrides collection variables. Enter one name=value per line.',
-          style: VexTheme.text(color: VexTheme.subtle),
-        ),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final profile in _environments)
-              VexButton(
-                label: profile.name.text.isEmpty
-                    ? 'Unnamed environment'
-                    : profile.name.text,
-                selected: editing == profile,
-                glyph: _active == profile ? LucideIcons300.check : null,
-                onPress: () => setState(() => _editing = profile),
-                child: Text(
-                  profile.name.text.isEmpty
-                      ? 'Unnamed environment'
-                      : profile.name.text,
-                ),
-              ),
-            VexButton(
-              label: 'Add environment',
-              outline: true,
-              onPress: _addEnvironment,
-            ),
-          ],
-        ),
-        if (editing != null) ...[
-          _input(
-            'Environment name',
-            editing.name,
-            onChanged: () => setState(() {}),
+        _inset(
+          Text(
+            'The active environment overrides collection variables.',
+            style: VexTheme.text(color: VexTheme.subtle),
           ),
-          _input(
-            'Environment variables',
-            editing.variables,
-            multiline: true,
-            code: true,
-          ),
+        ),
+        _inset(
           Wrap(
-            spacing: 8,
+            spacing: 6,
             runSpacing: 6,
             children: [
+              for (final profile in _environments)
+                VexButton(
+                  label: profile.name.text.isEmpty
+                      ? 'Unnamed environment'
+                      : profile.name.text,
+                  selected: editing == profile,
+                  glyph: _active == profile ? LucideIcons300.check : null,
+                  onPress: () => setState(() => _editing = profile),
+                  child: Text(
+                    profile.name.text.isEmpty
+                        ? 'Unnamed environment'
+                        : profile.name.text,
+                  ),
+                ),
               VexButton(
-                label: _active == editing
-                    ? 'Deactivate environment'
-                    : 'Set active',
+                label: 'Add environment',
                 outline: true,
-                onPress: () {
-                  setState(() => _active = _active == editing ? null : editing);
-                  _changed();
-                },
-              ),
-              VexButton(
-                label: 'Remove environment',
-                onPress: () => _removeEnvironment(editing),
+                onPress: _addEnvironment,
               ),
             ],
+          ),
+        ),
+        if (editing != null) ...[
+          _inset(
+            _input(
+              'Environment name',
+              editing.name,
+              onChanged: () => setState(() {}),
+            ),
+          ),
+          _variableTable(editing.variables, 'Environment'),
+          _inset(
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                VexButton(
+                  label: _active == editing
+                      ? 'Deactivate environment'
+                      : 'Set active',
+                  outline: true,
+                  onPress: () {
+                    setState(
+                      () => _active = _active == editing ? null : editing,
+                    );
+                    _changed();
+                  },
+                ),
+                VexButton(
+                  label: 'Remove environment',
+                  onPress: () => _removeEnvironment(editing),
+                ),
+              ],
+            ),
           ),
         ],
       ],
     );
   }
+
+  Widget _variableTable(List<FieldEditor> rows, String scope) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 8,
+    children: [
+      _inset(
+        VexButton(
+          label: 'Add variable',
+          glyph: LucideIcons300.plus,
+          outline: true,
+          onPress: () {
+            setState(() => rows.add(FieldEditor()));
+            _changed();
+          },
+          child: const Text('Add variable'),
+        ),
+      ),
+      FieldTable(
+        key: ObjectKey(rows),
+        nameHeading: 'Name',
+        shrinkWrap: true,
+        hasActions: true,
+        rowCount: rows.length,
+        empty: const Padding(
+          padding: EdgeInsets.all(12),
+          child: Text('No variables'),
+        ),
+        findRowIndex: (key) {
+          final index = rows.indexOf((key as ObjectKey).value as FieldEditor);
+          return index < 0 ? null : index;
+        },
+        rowBuilder: (context, index) {
+          final row = rows[index];
+          final label = '$scope variable ${index + 1}';
+          return FieldTableRow(
+            key: ObjectKey(row),
+            name: VexInput(
+              controller: row.name,
+              label: '$label name',
+              hint: 'Name',
+              code: true,
+              tableCell: true,
+              onChanged: _changed,
+            ),
+            value: SizedBox(
+              height: 40,
+              child: VexInput(
+                controller: row.value,
+                label: '$label value',
+                hint: 'Value',
+                code: true,
+                tableCell: true,
+                multiline: true,
+                onChanged: _changed,
+              ),
+            ),
+            action: VexButton(
+              label: 'Remove ${scope.toLowerCase()} variable ${index + 1}',
+              glyph: LucideIcons300.x,
+              onPress: () {
+                setState(() => rows.removeAt(index));
+                _changed();
+                WidgetsBinding.instance.addPostFrameCallback(
+                  (_) => row.dispose(),
+                );
+              },
+            ),
+          );
+        },
+      ),
+    ],
+  );
 
   Widget _authorizationFields() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -386,45 +465,38 @@ class _CollectionDetailsState extends State<CollectionDetails> {
           ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 620),
-                child: ExcludeFocus(
-                  excluding: _saving,
-                  child: IgnorePointer(
-                    ignoring: _saving,
-                    child: switch (_section) {
-                      0 => Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 12,
-                        children: [
-                          _input('Name', _name),
-                          _input('Description', _description, multiline: true),
-                        ],
-                      ),
-                      1 => Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 8,
-                        children: [
-                          Text(
-                            'Enter one name=value per line. Reference it with {{name}}.',
-                            style: VexTheme.text(color: VexTheme.subtle),
-                          ),
-                          _input(
-                            'Collection variables',
-                            _variables,
-                            multiline: true,
-                            code: true,
-                          ),
-                        ],
-                      ),
-                      2 => _environmentFields(),
-                      _ => _authorizationFields(),
-                    },
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: ExcludeFocus(
+              excluding: _saving,
+              child: IgnorePointer(
+                ignoring: _saving,
+                child: switch (_section) {
+                  0 => _inset(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 12,
+                      children: [
+                        _input('Name', _name),
+                        _input('Description', _description, multiline: true),
+                      ],
+                    ),
                   ),
-                ),
+                  1 => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 8,
+                    children: [
+                      _inset(
+                        Text(
+                          'Reference a variable with {{name}}.',
+                          style: VexTheme.text(color: VexTheme.subtle),
+                        ),
+                      ),
+                      _variableTable(_variables, 'Collection'),
+                    ],
+                  ),
+                  2 => _environmentFields(),
+                  _ => _inset(_authorizationFields()),
+                },
               ),
             ),
           ),
@@ -434,16 +506,23 @@ class _CollectionDetailsState extends State<CollectionDetails> {
   );
 }
 
+List<FieldEditor> _variableEditors(Map<String, String> values) => [
+  for (final entry in values.entries)
+    FieldEditor(Field(entry.key, entry.value)),
+];
+
 class _EnvironmentEditor {
-  _EnvironmentEditor(String name, String variables)
+  _EnvironmentEditor(String name, Map<String, String> variables)
     : name = TextEditingController(text: name),
-      variables = TextEditingController(text: variables);
+      variables = _variableEditors(variables);
 
   final TextEditingController name;
-  final TextEditingController variables;
+  final List<FieldEditor> variables;
 
   void dispose() {
     name.dispose();
-    variables.dispose();
+    for (final variable in variables) {
+      variable.dispose();
+    }
   }
 }

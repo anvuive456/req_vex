@@ -132,10 +132,11 @@ class _WorkspaceState extends State<Workspace> {
   Future<void> _copy(RequestTab tab) async {
     final response = tab.response;
     final section = tab.responseSection;
+    final format = tab.bodyFormat;
     final text = _model.responseText(tab);
     if (text == null) return;
     await Clipboard.setData(ClipboardData(text: text));
-    if (mounted) _model.markCopied(tab, response, section);
+    if (mounted) _model.markCopied(tab, response, section, format);
   }
 
   Future<bool?> _confirm(String title, String description, String action) =>
@@ -234,18 +235,21 @@ class _WorkspaceState extends State<Workspace> {
     onDeleteSaved: _deleteSaved,
   );
 
-  Widget _requestPanel(RequestTab tab) => RequestPanel(
-    onAddField: (header) => _model.addField(tab, header: header),
-    onRemoveField: (field, header) =>
-        _model.removeField(tab, field, header: header),
-    tab: tab,
-    onSelect: (index) => _model.selectRequestSection(tab, index),
-    onEdited: () => _model.edit(tab),
-  );
+  Widget _requestPanel(RequestTab tab, Map<String, String> variables) =>
+      RequestPanel(
+        onAddField: (fields) => _model.addField(tab, fields),
+        onRemoveField: (fields, field) =>
+            _model.removeField(tab, fields, field),
+        tab: tab,
+        variables: variables,
+        onSelect: (index) => _model.selectRequestSection(tab, index),
+        onEdited: () => _model.edit(tab),
+      );
 
   Widget _responsePanel(RequestTab tab) => ResponsePanel(
     tab: tab,
     onSelect: (index) => _model.selectResponseSection(tab, index),
+    onFormatSelected: (format) => _model.selectResponseBodyFormat(tab, format),
     onCopy: () => _copy(tab),
   );
 
@@ -297,31 +301,35 @@ class _WorkspaceState extends State<Workspace> {
     ],
   );
 
-  Widget _requestContent(RequestTab tab) => Column(
-    key: ObjectKey(tab),
-    children: [
-      RequestComposer(
-        tab: tab,
-        onMethodChanged: (method) => _model.changeMethod(tab, method),
-        onEdited: () => _model.edit(tab),
-        onSend: () => _model.send(tab),
-        onCancel: () => _model.cancel(tab),
-        onSave: _model.snapshot == null ? null : () => _save(tab),
-      ),
-      Expanded(
-        child: RequestWorkArea(
-          request: _requestPanel(tab),
-          response: _responsePanel(tab),
-          requestVisible: _model.requestVisible,
-          responseVisible: _model.responseVisible,
-          showResponse: tab.showResponse,
-          split: _model.split,
-          onPaneSelected: (index) => _model.selectPane(tab, index),
-          onSplitChanged: _model.changeSplit,
+  Widget _requestContent(RequestTab tab) {
+    final variables = _model.requestVariables(tab);
+    return Column(
+      key: ObjectKey(tab),
+      children: [
+        RequestComposer(
+          tab: tab,
+          variables: variables,
+          onMethodChanged: (method) => _model.changeMethod(tab, method),
+          onEdited: () => _model.edit(tab),
+          onSend: () => _model.send(tab),
+          onCancel: () => _model.cancel(tab),
+          onSave: _model.snapshot == null ? null : () => _save(tab),
         ),
-      ),
-    ],
-  );
+        Expanded(
+          child: RequestWorkArea(
+            request: _requestPanel(tab, variables),
+            response: _responsePanel(tab),
+            requestVisible: _model.requestVisible,
+            responseVisible: _model.responseVisible,
+            showResponse: tab.showResponse,
+            split: _model.split,
+            onPaneSelected: (index) => _model.selectPane(tab, index),
+            onSplitChanged: _model.changeSplit,
+          ),
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(

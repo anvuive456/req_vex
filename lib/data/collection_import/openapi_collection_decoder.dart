@@ -172,6 +172,9 @@ class OpenApiCollectionDecoder {
       params: query,
       headers: headers,
       body: body,
+      bodyMode: mediaType != null && mediaType != 'text/plain'
+          ? RequestBodyMode.json
+          : RequestBodyMode.raw,
     );
   }
 

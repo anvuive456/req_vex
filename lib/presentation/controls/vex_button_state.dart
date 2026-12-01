@@ -36,7 +36,7 @@ class _VexButtonState extends State<VexButton> {
           when (widget.selected && widget.fillSelection) ||
               (_hover && enabled) =>
         highlight,
-      _ => highlight.withAlpha(0),
+      _ => widget.backgroundColor ?? highlight.withAlpha(0),
     };
     final focusBorder = widget.dark || widget.primary
         ? VexTheme.shellMuted

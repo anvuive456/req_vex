@@ -10,11 +10,69 @@ import 'package:req_vex/domain/history_entry.dart';
 import 'package:req_vex/domain/request_collection.dart';
 import 'package:req_vex/domain/request_data.dart';
 import 'package:req_vex/presentation/req_vex_app.dart';
+import 'package:req_vex/presentation/controls/vex_input.dart';
+import 'package:req_vex/presentation/workspace/request_panel.dart';
 import 'package:two_dimensional_scrollables/two_dimensional_scrollables.dart';
 
-import 'workspace_test.dart' show button, enter, setSizeAndPump;
+import 'workspace_test.dart' show button, enter, input, setSizeAndPump;
 
 void main() {
+  testWidgets('switches request body modes and preserves both drafts', (
+    tester,
+  ) async {
+    final repository = _JsonMemoryRepository();
+    await repository.save(
+      WorkspaceSnapshot(collections: [RequestCollection('catalog', 'Catalog')]),
+    );
+    await setSizeAndPump(tester, const Size(1280, 720));
+    await tester.pumpWidget(
+      ReqVexApp(repository: repository, transport: const IoRequestTransport()),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> press(String label) async {
+      await tester.tap(button(label));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> select(String current, String next) async {
+      await press('Request body type, $current');
+      await press(next);
+    }
+
+    final panel = find.byType(RequestPanel);
+    await tester.tap(find.descendant(of: panel, matching: button('Body')));
+    await tester.pumpAndSettle();
+    final raw = input('Raw request body');
+    final rawRect = tester.getRect(raw);
+    final panelRect = tester.getRect(panel);
+    expect(rawRect.left, panelRect.left);
+    expect(rawRect.right, panelRect.right);
+    expect(tester.widget<VexInput>(raw).borderless, isTrue);
+    final dropdown = tester.getRect(button('Request body type, Raw'));
+    expect(rawRect.contains(dropdown.bottomLeft), isTrue);
+    await enter(tester, 'Raw request body', '{"draft":true}');
+    await select('Raw', 'JSON');
+    expect(find.text('{"draft":true}'), findsOneWidget);
+    await select('JSON', 'Form Data');
+    await press('Add body field');
+    await enter(tester, 'body field 1 key', 'tag');
+    await enter(tester, 'body field 1 value', 'a + b');
+    await select('Form Data', 'URL Encoded');
+    expect(find.text('a + b'), findsOneWidget);
+
+    await enter(tester, 'Request URL', 'https://example.test/items');
+    await press('Save request');
+    await enter(tester, 'Request name', 'Save body mode');
+    await press('Save');
+    final saved =
+        (await repository.load()).collections.single.requests.single.request;
+    expect(saved.bodyMode, RequestBodyMode.urlEncoded);
+    expect(saved.bodyFields.single.name, 'tag');
+    expect(saved.bodyFields.single.value, 'a + b');
+    expect(saved.body, '{"draft":true}');
+  });
+
   testWidgets('sidebar lists scroll horizontally and vertically', (
     tester,
   ) async {

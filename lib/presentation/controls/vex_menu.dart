@@ -9,12 +9,14 @@ class VexMenuItem<T extends Object> {
     required this.label,
     required this.value,
     this.glyph,
+    this.child,
     this.selected = false,
   });
 
   final String label;
   final T value;
   final IconData? glyph;
+  final Widget? child;
   final bool selected;
 }
 
@@ -66,7 +68,9 @@ Future<T?> showVexMenu<T extends Object>({
                     centerLabel: false,
                     selected: item.selected,
                     onPress: () => Navigator.of(context).pop(item.value),
-                    child: item.glyph == null ? null : Text(item.label),
+                    child:
+                        item.child ??
+                        (item.glyph == null ? null : Text(item.label)),
                   ),
               ],
             ),

@@ -140,7 +140,7 @@ class WorkspaceSidebar extends StatelessWidget {
         for (final entry in entries)
           (
             label: _shortUrl(entry.request.url),
-            leading: 66,
+            leading: MethodLabel.columnWidth + 18,
             height: 48,
             build: () => _historyRow(entry),
           ),
@@ -164,7 +164,10 @@ class WorkspaceSidebar extends StatelessWidget {
         children: [
           Row(
             children: [
-              SizedBox(width: 48, child: MethodLabel(entry.request.method)),
+              SizedBox(
+                width: MethodLabel.columnWidth,
+                child: MethodLabel(entry.request.method),
+              ),
               const SizedBox(width: 8),
               Expanded(child: Text(_shortUrl(entry.request.url))),
             ],
@@ -226,7 +229,7 @@ class WorkspaceSidebar extends StatelessWidget {
     )) {
       yield (
         label: item.name,
-        leading: indent + 70,
+        leading: indent + MethodLabel.columnWidth + 38,
         height: 32,
         build: () => _requestRow(collection, item, indent + 20),
       );
@@ -347,7 +350,10 @@ class WorkspaceSidebar extends StatelessWidget {
           onPress: () => model.openSaved(item),
           child: Row(
             children: [
-              SizedBox(width: 32, child: MethodLabel(item.request.method)),
+              SizedBox(
+                width: MethodLabel.columnWidth,
+                child: MethodLabel(item.request.method),
+              ),
               const SizedBox(width: 8),
               Expanded(child: Text(item.name)),
             ],

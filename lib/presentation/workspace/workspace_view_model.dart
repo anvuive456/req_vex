@@ -18,6 +18,7 @@ import '../../domain/response_data.dart';
 import '../../domain/saved_request.dart';
 import 'field_editor.dart';
 import 'request_tab.dart';
+import 'response_body_format.dart';
 import 'workspace_tab.dart';
 
 class WorkspaceViewModel extends ChangeNotifier {
@@ -241,13 +242,21 @@ class WorkspaceViewModel extends ChangeNotifier {
     edit(tab);
   }
 
-  void addField(RequestTab tab, {required bool header}) {
-    (header ? tab.headers : tab.params).add(FieldEditor());
+  void addField(RequestTab tab, List<FieldEditor> fields) {
+    if (identical(fields, tab.bodyFields)) {
+      tab.bodyFields.add(RequestBodyFieldEditor());
+    } else {
+      fields.add(FieldEditor.request());
+    }
     edit(tab);
   }
 
-  void removeField(RequestTab tab, FieldEditor field, {required bool header}) {
-    if (!(header ? tab.headers : tab.params).remove(field)) return;
+  void removeField(
+    RequestTab tab,
+    List<FieldEditor> fields,
+    FieldEditor field,
+  ) {
+    if (!fields.remove(field)) return;
     edit(tab);
     WidgetsBinding.instance.addPostFrameCallback((_) => field.dispose());
   }
@@ -277,6 +286,12 @@ class WorkspaceViewModel extends ChangeNotifier {
 
   void selectResponseSection(RequestTab tab, int index) {
     tab.responseSection = index;
+    tab.copied = false;
+    notifyListeners();
+  }
+
+  void selectResponseBodyFormat(RequestTab tab, ResponseBodyFormat format) {
+    tab.responseBodyFormat = format;
     tab.copied = false;
     notifyListeners();
   }
@@ -423,17 +438,23 @@ class WorkspaceViewModel extends ChangeNotifier {
     final response = tab.response;
     if (response == null) return null;
     return tab.responseSection == 0
-        ? response.body
+        ? tab.bodyFormat.text(response)
         : response.headers
               .map((item) => '${item.name}: ${item.value}')
               .join('\n');
   }
 
-  void markCopied(RequestTab tab, ResponseData? response, int section) {
+  void markCopied(
+    RequestTab tab,
+    ResponseData? response,
+    int section,
+    ResponseBodyFormat format,
+  ) {
     if (_disposed ||
         !_tabs.contains(tab) ||
         tab.response != response ||
-        tab.responseSection != section) {
+        tab.responseSection != section ||
+        (section == 0 && tab.bodyFormat != format)) {
       return;
     }
     tab.copied = true;
@@ -450,9 +471,7 @@ class WorkspaceViewModel extends ChangeNotifier {
     super.dispose();
   }
 
-  Future<void> send(RequestTab tab) async {
-    if (_disposed || !_tabs.contains(tab) || tab.operation != null) return;
-    final original = tab.data;
+  List<RequestCollection> _requestCollectionPath(RequestTab tab) {
     final savedId = tab.savedId;
     final historyCollectionId = tab.historyCollectionId;
     final path = savedId != null
@@ -460,9 +479,19 @@ class WorkspaceViewModel extends ChangeNotifier {
         : historyCollectionId == null
         ? null
         : _session?.collectionPath(historyCollectionId);
+    return path ?? const [];
+  }
+
+  Map<String, String> requestVariables(RequestTab tab) =>
+      CollectionRequestContext.variablesFor(_requestCollectionPath(tab));
+
+  Future<void> send(RequestTab tab) async {
+    if (_disposed || !_tabs.contains(tab) || tab.operation != null) return;
+    final original = tab.data;
+    final path = _requestCollectionPath(tab);
     final RequestData data;
     try {
-      data = CollectionRequestContext.resolve(original, path ?? const []);
+      data = CollectionRequestContext.resolve(original, path);
       data.uri;
     } on FormatException catch (error) {
       tab.error = error.message;
@@ -507,7 +536,7 @@ class WorkspaceViewModel extends ChangeNotifier {
       original,
       started,
       response?.status,
-      collectionId: path?.last.id,
+      collectionId: path.lastOrNull?.id,
     );
     notifyListeners();
     await persist();

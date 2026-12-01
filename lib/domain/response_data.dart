@@ -10,14 +10,18 @@ class ResponseData {
     required this.headers,
     required this.truncated,
     required this.isJson,
-  });
+    this.sourceUri,
+    String? rawBody,
+  }) : rawBody = rawBody ?? body;
 
   final int status;
   final String reason;
   final Duration elapsed;
   final int bytes;
   final String body;
+  final String rawBody;
   final List<Field> headers;
   final bool truncated;
   final bool isJson;
+  final Uri? sourceUri;
 }

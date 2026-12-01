@@ -2,10 +2,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:req_vex/application/request_failure.dart';
+import 'package:req_vex/application/request_failure_kind.dart';
 import 'package:req_vex/main.dart';
 import 'package:req_vex/data/io_request_transport.dart';
 import 'package:req_vex/data/json_workspace_repository.dart';
@@ -18,7 +22,9 @@ import 'package:req_vex/presentation/theme/vex_theme.dart';
 import 'package:req_vex/presentation/workspace/field_table.dart';
 import 'package:req_vex/presentation/workspace/request_panel.dart';
 import 'package:req_vex/presentation/workspace/request_tab.dart';
+import 'package:req_vex/presentation/workspace/response_html_preview.dart';
 import 'package:req_vex/presentation/workspace/response_panel.dart';
+import 'package:req_vex/presentation/workspace/windows_webview_scroll.dart';
 import 'package:req_vex/presentation/workspace/workspace_footer.dart';
 
 Finder button(String label) => find.byWidgetPredicate(
@@ -40,6 +46,211 @@ Future<void> enter(WidgetTester tester, String label, String text) async {
 }
 
 void main() {
+  testWidgets('Windows HTML wheel and trackpad input are forwarded once', (
+    tester,
+  ) async {
+    final received = <(Offset, Offset)>[];
+    var nativeEvents = 0;
+    var clicks = 0;
+    await tester.pumpWidget(
+      Center(
+        child: SizedBox(
+          width: 200,
+          height: 100,
+          child: WindowsWebViewScroll(
+            onScroll: (position, delta) => received.add((position, delta)),
+            child: Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (_) => clicks++,
+              onPointerSignal: (_) => nativeEvents++,
+              onPointerPanZoomUpdate: (_) => nativeEvents++,
+            ),
+          ),
+        ),
+      ),
+    );
+    final location =
+        tester.getTopLeft(find.byType(WindowsWebViewScroll)) +
+        const Offset(20, 25);
+    for (final delta in const [Offset(8, -40), Offset(-8, 40)]) {
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          position: location,
+          scrollDelta: delta,
+          kind: PointerDeviceKind.mouse,
+          viewId: tester.view.viewId,
+        ),
+      );
+    }
+    final gesture = await tester.createGesture(
+      kind: PointerDeviceKind.trackpad,
+    );
+    await gesture.panZoomStart(location);
+    await gesture.panZoomUpdate(location, pan: const Offset(0, 10));
+    await gesture.panZoomEnd();
+    await tester.tapAt(location);
+    expect(received, const [
+      (Offset(20, 25), Offset(8, -40)),
+      (Offset(20, 25), Offset(-8, 40)),
+      (Offset(20, 25), Offset(0, -10)),
+    ]);
+    expect(nativeEvents, 0);
+    expect(clicks, 1);
+  });
+
+  test('sends JSON, URL encoded and multipart request bodies', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      final body = await utf8.decoder.bind(request).join();
+      request.response
+        ..headers.contentType = ContentType.json
+        ..write(
+          jsonEncode({
+            'type': request.headers.contentType?.toString(),
+            'body': body,
+          }),
+        );
+      await request.response.close();
+    });
+    final transport = IoRequestTransport(
+      createClient: () => _RealHttp().createHttpClient(null),
+    );
+    final url = 'http://127.0.0.1:${server.port}/body';
+    final directory = await Directory.systemTemp.createTemp('req-vex-attach-');
+    addTearDown(() => directory.delete(recursive: true));
+    final attachment = await File(
+      '${directory.path}/fixture.bin',
+    ).writeAsString('attachment contents');
+    final fields = [
+      const RequestBodyField('tag', 'a + b'),
+      const RequestBodyField('tag', 'Việt'),
+      RequestBodyField(
+        'upload',
+        '',
+        type: RequestBodyFieldType.file,
+        filePath: attachment.path,
+      ),
+    ];
+
+    Future<Map<String, dynamic>> send(
+      RequestBodyMode mode, {
+      String body = '',
+    }) async {
+      final result = await transport
+          .start(
+            RequestData(
+              method: 'POST',
+              url: url,
+              bodyMode: mode,
+              body: body,
+              bodyFields: fields,
+            ),
+          )
+          .response;
+      return jsonDecode(result.rawBody) as Map<String, dynamic>;
+    }
+
+    expect(await send(RequestBodyMode.json, body: '{"ok":true}'), {
+      'type': 'application/json',
+      'body': '{"ok":true}',
+    });
+    await expectLater(
+      send(RequestBodyMode.json, body: 'invalid'),
+      throwsA(
+        isA<RequestFailure>().having(
+          (error) => error.kind,
+          'kind',
+          RequestFailureKind.invalid,
+        ),
+      ),
+    );
+    expect(await send(RequestBodyMode.urlEncoded), {
+      'type': 'application/x-www-form-urlencoded',
+      'body': 'tag=a+%2B+b&tag=Vi%E1%BB%87t',
+    });
+    final multipart = await send(RequestBodyMode.formData);
+    final mediaType = ContentType.parse(multipart['type'] as String);
+    final boundary = mediaType.parameters['boundary']!;
+    final body = multipart['body'] as String;
+    expect(mediaType.mimeType, 'multipart/form-data');
+    expect(body, startsWith('--$boundary\r\n'));
+    expect(body, endsWith('--$boundary--\r\n'));
+    expect('name="tag"'.allMatches(body), hasLength(2));
+    expect(body, contains('\r\n\r\na + b\r\n'));
+    expect(body, contains('\r\n\r\nViệt\r\n'));
+    expect(body, contains('name="upload"; filename="fixture.bin"'));
+    expect(body, contains('\r\n\r\nattachment contents\r\n'));
+    await attachment.delete();
+    await expectLater(
+      send(RequestBodyMode.formData),
+      throwsA(
+        isA<RequestFailure>().having(
+          (error) => error.detail,
+          'detail',
+          contains('Choose it again'),
+        ),
+      ),
+    );
+  });
+
+  testWidgets('selects and replaces a multipart file with the file picker', (
+    tester,
+  ) async {
+    final path = Directory.systemTemp.uri.resolve('fixture.txt').toFilePath();
+    final replacement = Directory.systemTemp.uri
+        .resolve('replacement.txt')
+        .toFilePath();
+    final picks = [XFile(path), XFile(replacement)].iterator;
+    final tab = RequestTab(
+      const RequestData(
+        bodyMode: RequestBodyMode.formData,
+        bodyFields: [RequestBodyField('upload', 'text draft')],
+      ),
+    )..requestSection = 2;
+    addTearDown(tab.dispose);
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: VexTheme.paper,
+        pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+          settings: settings,
+          pageBuilder: (context, _, _) => builder(context),
+        ),
+        home: StatefulBuilder(
+          builder: (_, setState) => RequestPanel(
+            tab: tab,
+            variables: const {},
+            onSelect: (_) {},
+            onEdited: () => setState(() {}),
+            onAddField: (_) {},
+            onRemoveField: (_, _) {},
+            pickBodyFile: () async => picks.moveNext() ? picks.current : null,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Type'), findsOneWidget);
+    await tester.tap(button('Body field 1 type, Text'));
+    await tester.pumpAndSettle();
+    await tester.tap(button('File'));
+    await tester.pumpAndSettle();
+    await tester.tap(button('Choose file for body field 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('fixture.txt'), findsOneWidget);
+    final field = tab.data.bodyFields.single;
+    expect(field.type, RequestBodyFieldType.file);
+    expect(field.filePath, path);
+    await tester.tap(button('Choose file for body field 1, fixture.txt'));
+    await tester.pumpAndSettle();
+    expect(find.text('replacement.txt'), findsOneWidget);
+    expect(tab.data.bodyFields.single.filePath, replacement);
+    await tester.tap(button('Body field 1 type, File'));
+    await tester.pumpAndSettle();
+    await tester.tap(button('Text'));
+    await tester.pumpAndSettle();
+    expect(find.text('text draft'), findsOneWidget);
+  });
+
   test('combines repeated parameters without losing existing query values', () {
     const data = RequestData(
       url: 'https://example.test/items?tag=one&tag=two',
@@ -95,6 +306,9 @@ void main() {
       expect(response.status, 422);
       expect(response.isJson, isTrue);
       expect(response.body, contains('"error": "Invalid item"'));
+      expect(response.rawBody, contains('"error":"Invalid item"'));
+      expect(response.sourceUri?.path, '/items');
+      expect(response.sourceUri?.queryParametersAll['tag'], ['one', 'two']);
       expect(
         response.headers.any(
           (entry) => entry.name == 'x-request-id' && entry.value == 'fixture-1',
@@ -340,6 +554,7 @@ void main() {
         bytes: 72,
         body:
             '{\n  "id": "item_42",\n  "name": "Field notebook",\n  "in_stock": true\n}',
+        rawBody: '{"id":"item_42","name":"Field notebook","in_stock":true}',
         headers: [Field('Content-Type', 'application/json')],
         truncated: false,
         isJson: true,
@@ -351,10 +566,16 @@ void main() {
         child: WidgetsApp(
           color: const Color(0xFFFFFFFF),
           debugShowCheckedModeBanner: false,
-          builder: (_, _) => StatefulBuilder(
+          pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+            settings: settings,
+            pageBuilder: (context, _, _) => builder(context),
+          ),
+          home: StatefulBuilder(
             builder: (context, setState) => ResponsePanel(
               tab: tab,
               onSelect: (index) => setState(() => tab.responseSection = index),
+              onFormatSelected: (format) =>
+                  setState(() => tab.responseBodyFormat = format),
               onCopy: () {},
             ),
           ),
@@ -370,6 +591,30 @@ void main() {
     expect(find.text('72 B'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await capture(tester, boundary, 'response-narrow');
+
+    expect(find.text('  "id": "item_42",'), findsOneWidget);
+    Future<void> chooseFormat(String current, String next) async {
+      await tester.tap(button('Response body format, $current'));
+      await tester.pumpAndSettle();
+      await tester.tap(button(next));
+      await tester.pumpAndSettle();
+      expect(button('Response body format, $next'), findsOneWidget);
+    }
+
+    await chooseFormat('JSON', 'Raw');
+    expect(find.text(tab.response!.rawBody), findsOneWidget);
+    await chooseFormat('Raw', 'JSON');
+    expect(find.text('  "id": "item_42",'), findsOneWidget);
+
+    if (Platform.isWindows) {
+      await chooseFormat('JSON', 'HTML');
+      expect(
+        tester
+            .widget<ResponseHtmlPreview>(find.byType(ResponseHtmlPreview))
+            .html,
+        tab.response!.rawBody,
+      );
+    }
 
     await tester.tap(button('Headers'));
     await tester.pumpAndSettle();

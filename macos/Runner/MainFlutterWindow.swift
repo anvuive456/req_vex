@@ -5,15 +5,19 @@ class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     self.contentViewController = flutterViewController
-    let defaultContent = NSRect(origin: self.frame.origin, size: NSSize(width: 1280, height: 720))
-    var windowFrame = self.frameRect(forContentRect: defaultContent)
-    if let visibleFrame = (self.screen ?? NSScreen.main)?.visibleFrame {
-      windowFrame.size.width = min(windowFrame.width, visibleFrame.width)
-      windowFrame.size.height = min(windowFrame.height, visibleFrame.height)
-      windowFrame.origin.x = (visibleFrame.midX - windowFrame.width / 2).rounded()
-      windowFrame.origin.y = (visibleFrame.midY - windowFrame.height / 2).rounded()
+    updateMinimumContentSize()
+    let current = contentRect(forFrameRect: frame).size
+    let available = availableContentSize
+    let size = NSSize(
+      width: min(max(current.width, contentMinSize.width), available?.width ?? .infinity),
+      height: min(max(current.height, contentMinSize.height), available?.height ?? .infinity))
+    if size != current {
+      setContentSize(size)
+      center()
     }
-    self.setFrame(windowFrame, display: true)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(screenChanged(_:)),
+      name: NSWindow.didChangeScreenNotification, object: self)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
@@ -36,5 +40,25 @@ class MainFlutterWindow: NSWindow {
     }
 
     super.awakeFromNib()
+  }
+
+  @objc private func screenChanged(_ notification: Notification) {
+    updateMinimumContentSize()
+  }
+
+  private func updateMinimumContentSize() {
+    let minimum = NSSize(width: 1280, height: 720)
+    guard let available = availableContentSize else {
+      contentMinSize = minimum
+      return
+    }
+    contentMinSize = NSSize(
+      width: min(minimum.width, available.width),
+      height: min(minimum.height, available.height))
+  }
+
+  private var availableContentSize: NSSize? {
+    guard let visibleFrame = (screen ?? NSScreen.main)?.visibleFrame else { return nil }
+    return contentRect(forFrameRect: visibleFrame).size
   }
 }

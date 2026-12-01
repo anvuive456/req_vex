@@ -10,6 +10,8 @@ class FieldTable extends StatelessWidget {
     required this.rowBuilder,
     required this.empty,
     this.hasActions = false,
+    this.typeHeading,
+    this.shrinkWrap = false,
     this.findRowIndex,
   });
 
@@ -18,6 +20,8 @@ class FieldTable extends StatelessWidget {
   final IndexedWidgetBuilder rowBuilder;
   final Widget empty;
   final bool hasActions;
+  final String? typeHeading;
+  final bool shrinkWrap;
   final ChildIndexGetter? findRowIndex;
 
   @override
@@ -29,9 +33,31 @@ class FieldTable extends StatelessWidget {
     );
 
     Widget heading(String label) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: VexTheme.tableCellHorizontalPadding,
+        vertical: 8,
+      ),
       child: Semantics(header: true, child: Text(label, style: headingStyle)),
     );
+
+    final body = rowCount == 0
+        ? empty
+        : ListView.builder(
+            primary: false,
+            padding: EdgeInsets.zero,
+            shrinkWrap: shrinkWrap,
+            physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
+            itemCount: rowCount,
+            itemBuilder: (context, index) {
+              final row = rowBuilder(context, index);
+              return Column(
+                key: row.key,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [row, const _RowDivider()],
+              );
+            },
+            findChildIndexCallback: findRowIndex,
+          );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -40,23 +66,13 @@ class FieldTable extends StatelessWidget {
           color: VexTheme.rail,
           child: FieldTableRow(
             name: heading(nameHeading),
+            type: typeHeading == null ? null : heading(typeHeading!),
             value: heading('Value'),
             action: hasActions ? const SizedBox.shrink() : null,
           ),
         ),
         const _RowDivider(),
-        Expanded(
-          child: rowCount == 0
-              ? empty
-              : ListView.separated(
-                  primary: false,
-                  padding: EdgeInsets.zero,
-                  itemCount: rowCount,
-                  itemBuilder: rowBuilder,
-                  findItemIndexCallback: findRowIndex,
-                  separatorBuilder: (_, _) => const _RowDivider(),
-                ),
-        ),
+        if (shrinkWrap) body else Expanded(child: body),
       ],
     );
   }
@@ -67,21 +83,31 @@ class FieldTableRow extends StatelessWidget {
     super.key,
     required this.name,
     required this.value,
+    this.type,
     this.action,
   });
 
   final Widget name;
   final Widget value;
+  final Widget? type;
   final Widget? action;
 
   @override
   Widget build(BuildContext context) => Table(
-    columnWidths: const {2: FixedColumnWidth(40)},
+    columnWidths: {
+      if (type != null) 1: const FixedColumnWidth(92),
+      (type == null ? 2 : 3): const FixedColumnWidth(40),
+    },
     border: const TableBorder(verticalInside: BorderSide(color: VexTheme.line)),
     children: [
       TableRow(
         children: [
           name,
+          if (type case final typeCell?)
+            TableCell(
+              verticalAlignment: TableCellVerticalAlignment.middle,
+              child: typeCell,
+            ),
           value,
           if (action case final trailing?)
             TableCell(

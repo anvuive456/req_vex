@@ -16,6 +16,7 @@ class VexButton extends StatefulWidget {
     this.primary = false,
     this.dark = false,
     this.outline = false,
+    this.backgroundColor,
     this.height = 32,
     this.padding,
     this.centerLabel = true,
@@ -31,6 +32,7 @@ class VexButton extends StatefulWidget {
   final bool primary;
   final bool dark;
   final bool outline;
+  final Color? backgroundColor;
   final double height;
   final EdgeInsetsGeometry? padding;
   final bool centerLabel;

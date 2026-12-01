@@ -23,27 +23,37 @@ class _VexInputState extends State<VexInput>
   @override
   Widget build(BuildContext context) {
     final style = VexTheme.text(code: widget.code, size: widget.code ? 12 : 13);
-    return AnimatedBuilder(
+    final input = AnimatedBuilder(
       animation: Listenable.merge([_focus, widget.controller]),
       builder: (context, _) => Container(
         height: widget.multiline ? null : (widget.tableCell ? 40 : 36),
-        decoration: BoxDecoration(
-          color: VexTheme.paper,
-          border: Border.all(
-            color: _focus.hasFocus
-                ? VexTheme.accent
-                : widget.tableCell
-                ? VexTheme.paper.withAlpha(0)
-                : VexTheme.line,
-          ),
-          borderRadius: widget.tableCell
-              ? BorderRadius.zero
-              : BorderRadius.circular(VexTheme.controlRadius),
-        ),
-        padding: EdgeInsets.symmetric(
-          horizontal: widget.tableCell ? 11 : 12,
-          vertical: widget.multiline ? 12 : 0,
-        ),
+        decoration: widget.tableCell
+            ? BoxDecoration(
+                color: _focus.hasFocus ? VexTheme.active : VexTheme.paper,
+              )
+            : BoxDecoration(
+                color: VexTheme.paper,
+                border: widget.borderless
+                    ? null
+                    : Border.all(
+                        color: _focus.hasFocus
+                            ? VexTheme.accent
+                            : VexTheme.line,
+                      ),
+                borderRadius: widget.borderless
+                    ? null
+                    : BorderRadius.circular(VexTheme.controlRadius),
+              ),
+        padding: widget.tableCell
+            ? const EdgeInsets.symmetric(
+                horizontal: VexTheme.tableCellHorizontalPadding,
+              )
+            : EdgeInsets.fromLTRB(
+                12,
+                widget.multiline ? 12 : 0,
+                12,
+                (widget.multiline ? 12 : 0) + widget.bottomInset,
+              ),
         child: Stack(
           alignment: widget.multiline
               ? Alignment.topLeft
@@ -73,7 +83,7 @@ class _VexInputState extends State<VexInput>
                     style: style,
                     cursorColor: VexTheme.accent,
                     backgroundCursorColor: VexTheme.subtle,
-                    selectionColor: VexTheme.active,
+                    selectionColor: VexTheme.accent.withAlpha(72),
                     maxLines: widget.multiline ? null : 1,
                     expands: widget.multiline,
                     keyboardType: widget.multiline
@@ -96,6 +106,17 @@ class _VexInputState extends State<VexInput>
           ],
         ),
       ),
+    );
+    final variables = widget.variables;
+    if (variables == null) return input;
+    return VariableSuggestions(
+      controller: widget.controller,
+      focus: _focus,
+      editable: editableTextKey,
+      variables: variables,
+      multiline: widget.multiline,
+      onChanged: widget.onChanged,
+      child: input,
     );
   }
 }

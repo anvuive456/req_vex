@@ -9,6 +9,7 @@ import 'field_table.dart';
 import 'panel_heading.dart';
 import 'request_tab.dart';
 import 'response_body.dart';
+import 'response_body_format.dart';
 import 'section_tabs.dart';
 import 'status_dot.dart';
 
@@ -17,11 +18,13 @@ class ResponsePanel extends StatelessWidget {
     super.key,
     required this.tab,
     required this.onSelect,
+    required this.onFormatSelected,
     required this.onCopy,
   });
 
   final RequestTab tab;
   final ValueChanged<int> onSelect;
+  final ValueChanged<ResponseBodyFormat> onFormatSelected;
   final VoidCallback onCopy;
 
   @override
@@ -62,6 +65,36 @@ class ResponsePanel extends StatelessWidget {
             selected: tab.responseSection,
             onSelect: onSelect,
           ),
+
+          Expanded(
+            child: error != null
+                ? EmptyPanel(
+                    title: error == 'Request canceled.'
+                        ? 'Request canceled'
+                        : 'Could not send request',
+                    detail: error == 'Request canceled.'
+                        ? 'Select Send to try again'
+                        : error,
+                  )
+                : busy
+                ? const EmptyPanel(
+                    title: 'Waiting for response',
+                    detail: 'Select Cancel to stop the request',
+                  )
+                : response == null
+                ? const EmptyPanel(
+                    title: 'No response yet',
+                    detail: 'Select Send to inspect the response',
+                  )
+                : tab.responseSection == 1
+                ? _responseHeaders(response)
+                : ResponseBody(
+                    response: response,
+                    format: tab.bodyFormat,
+                    onFormatSelected: onFormatSelected,
+                  ),
+          ),
+
           if (status != null)
             Container(
               constraints: const BoxConstraints(minHeight: 36),
@@ -112,30 +145,6 @@ class ResponsePanel extends StatelessWidget {
                 ),
               ),
             ),
-          Expanded(
-            child: error != null
-                ? EmptyPanel(
-                    title: error == 'Request canceled.'
-                        ? 'Request canceled'
-                        : 'Could not send request',
-                    detail: error == 'Request canceled.'
-                        ? 'Select Send to try again'
-                        : error,
-                  )
-                : busy
-                ? const EmptyPanel(
-                    title: 'Waiting for response',
-                    detail: 'Select Cancel to stop the request',
-                  )
-                : response == null
-                ? const EmptyPanel(
-                    title: 'No response yet',
-                    detail: 'Select Send to inspect the response',
-                  )
-                : tab.responseSection == 1
-                ? _responseHeaders(response)
-                : ResponseBody(response: response),
-          ),
         ],
       ),
     );

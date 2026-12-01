@@ -2,6 +2,29 @@ import 'field.dart';
 
 const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 
+enum RequestBodyMode {
+  raw,
+  json,
+  formData,
+  urlEncoded;
+
+  bool get usesFields => this == formData || this == urlEncoded;
+}
+
+enum RequestBodyFieldType { text, file }
+
+class RequestBodyField extends Field {
+  const RequestBodyField(
+    super.name,
+    super.value, {
+    this.type = RequestBodyFieldType.text,
+    this.filePath = '',
+  });
+
+  final RequestBodyFieldType type;
+  final String filePath;
+}
+
 class RequestData {
   const RequestData({
     this.method = 'GET',
@@ -9,6 +32,8 @@ class RequestData {
     this.params = const [],
     this.headers = const [],
     this.body = '',
+    this.bodyMode = RequestBodyMode.raw,
+    this.bodyFields = const [],
   });
 
   final String method;
@@ -16,6 +41,8 @@ class RequestData {
   final List<Field> params;
   final List<Field> headers;
   final String body;
+  final RequestBodyMode bodyMode;
+  final List<RequestBodyField> bodyFields;
 
   Uri get uri {
     final parsed = Uri.tryParse(url.trim());

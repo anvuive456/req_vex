@@ -92,6 +92,8 @@ class PostmanCollectionDecoder {
 
     final headers = _fields(value['header'], substitute);
     var body = '';
+    var bodyMode = RequestBodyMode.raw;
+    var bodyFields = const <RequestBodyField>[];
     final spec = value['body'];
     if (spec is Map && spec['disabled'] != true) {
       switch (spec['mode']) {
@@ -102,16 +104,14 @@ class PostmanCollectionDecoder {
               options['raw'] is Map &&
               (options['raw'] as Map)['language'] == 'json') {
             _addContentType(headers, 'application/json');
+            bodyMode = RequestBodyMode.json;
           }
         case 'urlencoded':
-          body = _fields(spec['urlencoded'], substitute)
-              .map(
-                (field) =>
-                    '${Uri.encodeQueryComponent(field.name)}='
-                    '${Uri.encodeQueryComponent(field.value)}',
-              )
-              .join('&');
-          _addContentType(headers, 'application/x-www-form-urlencoded');
+          bodyMode = RequestBodyMode.urlEncoded;
+          bodyFields = _bodyFields(spec['urlencoded'], substitute);
+        case 'formdata':
+          bodyMode = RequestBodyMode.formData;
+          bodyFields = _bodyFields(spec['formdata'], substitute);
         case 'graphql':
           final graphql = spec['graphql'];
           if (graphql is Map) {
@@ -124,6 +124,7 @@ class PostmanCollectionDecoder {
                 'variables': jsonDecode(variables),
             });
             _addContentType(headers, 'application/json');
+            bodyMode = RequestBodyMode.json;
           }
       }
     }
@@ -134,6 +135,8 @@ class PostmanCollectionDecoder {
       params: params,
       headers: headers,
       body: body,
+      bodyMode: bodyMode,
+      bodyFields: bodyFields,
     );
   }
 
@@ -156,6 +159,21 @@ class PostmanCollectionDecoder {
         Field(
           substitute(field['key'] as String),
           substitute(field['value']?.toString() ?? ''),
+        ),
+  ];
+
+  List<RequestBodyField> _bodyFields(
+    Object? value,
+    String Function(String) substitute,
+  ) => [
+    for (final field in _objects(value))
+      if (field['disabled'] != true && field['key'] is String)
+        RequestBodyField(
+          substitute(field['key'] as String),
+          substitute(field['value']?.toString() ?? ''),
+          type: field['type'] == 'file'
+              ? RequestBodyFieldType.file
+              : RequestBodyFieldType.text,
         ),
   ];
 

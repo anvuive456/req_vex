@@ -1,9 +1,9 @@
-import 'package:flutter/widgets.dart';
-
 import '../../application/request_transport.dart';
 import '../../domain/request_data.dart';
 import '../../domain/response_data.dart';
 import 'field_editor.dart';
+import 'request_text_controller.dart';
+import 'response_body_format.dart';
 import 'workspace_tab.dart';
 
 class RequestTab implements WorkspaceTab {
@@ -13,17 +13,21 @@ class RequestTab implements WorkspaceTab {
     this.name,
     this.historyCollectionId,
   }) : method = data.method,
-       url = TextEditingController(text: data.url),
-       body = TextEditingController(text: data.body),
-       params = data.params.map(FieldEditor.new).toList(),
-       headers = data.headers.map(FieldEditor.new).toList();
+       url = RequestTextController(data.url),
+       body = RequestTextController(data.body),
+       requestBodyMode = data.bodyMode,
+       bodyFields = data.bodyFields.map(RequestBodyFieldEditor.new).toList(),
+       params = data.params.map(FieldEditor.request).toList(),
+       headers = data.headers.map(FieldEditor.request).toList();
 
   String method;
   String? savedId;
   String? name;
   final String? historyCollectionId;
-  final TextEditingController url;
-  final TextEditingController body;
+  final RequestTextController url;
+  final RequestTextController body;
+  RequestBodyMode requestBodyMode;
+  final List<RequestBodyFieldEditor> bodyFields;
   final List<FieldEditor> params;
   final List<FieldEditor> headers;
   @override
@@ -31,6 +35,13 @@ class RequestTab implements WorkspaceTab {
   bool copied = false;
   int requestSection = 0;
   int responseSection = 0;
+  ResponseBodyFormat? responseBodyFormat;
+
+  ResponseBodyFormat get bodyFormat =>
+      responseBodyFormat ??
+      (response == null
+          ? ResponseBodyFormat.raw
+          : ResponseBodyFormat.initial(response!));
   bool showResponse = false;
   RequestOperation? operation;
   ResponseData? response;
@@ -53,13 +64,15 @@ class RequestTab implements WorkspaceTab {
     params: params.map((field) => field.data).toList(),
     headers: headers.map((field) => field.data).toList(),
     body: body.text,
+    bodyMode: requestBodyMode,
+    bodyFields: bodyFields.map((field) => field.data).toList(),
   );
 
   void dispose() {
     operation?.cancel();
     url.dispose();
     body.dispose();
-    for (final field in [...params, ...headers]) {
+    for (final field in [...params, ...headers, ...bodyFields]) {
       field.dispose();
     }
   }

@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 abstract final class VexTheme {
   static const double iconSize = 16;
   static const double controlRadius = 8;
+  static const double tableCellHorizontalPadding = 12;
 
   static const shell = Color(0xFF252D37);
   static const shellBorder = Color(0xFF404B59);
