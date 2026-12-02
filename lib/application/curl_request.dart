@@ -434,6 +434,8 @@ List<RequestBodyField>? _formFields(String encoded) {
     ];
   } on FormatException {
     return null;
+    // Uri.decodeQueryComponent throws ArgumentError for malformed escapes.
+    // ignore: avoid_catching_errors
   } on ArgumentError {
     return null;
   }

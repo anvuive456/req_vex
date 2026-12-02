@@ -135,7 +135,9 @@ class WorkspaceJsonCodec {
             .firstOrNull ??
         RequestBodyMode.raw,
     bodyFields: [
-      for (final row in (json['bodyFields'] as List? ?? const []).cast<List>())
+      for (final row
+          in (json['bodyFields'] as List<Object?>? ?? const [])
+              .cast<List<Object?>>())
         RequestBodyField(
           row[0] as String,
           row[1] as String,

@@ -21,6 +21,30 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
+    let icons = FlutterMethodChannel(
+      name: "req_vex/traffic_icons",
+      binaryMessenger: flutterViewController.engine.binaryMessenger)
+    icons.setMethodCallHandler { call, result in
+      guard call.method == "icon", let pid = call.arguments as? Int32 else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard let icon = NSRunningApplication(processIdentifier: pid)?.icon else {
+        result(nil)
+        return
+      }
+      let thumbnail = NSImage(size: NSSize(width: 32, height: 32), flipped: false) { rect in
+        icon.draw(in: rect)
+        return true
+      }
+      guard let tiff = thumbnail.tiffRepresentation,
+            let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {
+        result(nil)
+        return
+      }
+      result(FlutterStandardTypedData(bytes: png))
+    }
+
     let storage = FlutterMethodChannel(
       name: "req_vex/storage",
       binaryMessenger: flutterViewController.engine.binaryMessenger)

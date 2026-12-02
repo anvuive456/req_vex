@@ -60,11 +60,7 @@ void main() {
       CollectionAuth(type: CollectionAuthType.bearer, value: ' '),
       CollectionAuth(type: CollectionAuthType.bearer, value: '{{missing}}'),
       CollectionAuth(type: CollectionAuthType.basic),
-      CollectionAuth(
-        type: CollectionAuthType.apiKeyHeader,
-        key: 'X-Api-Key',
-        value: '',
-      ),
+      CollectionAuth(type: CollectionAuthType.apiKeyHeader, key: 'X-Api-Key'),
       CollectionAuth(
         type: CollectionAuthType.apiKeyQuery,
         key: 'api_key',
@@ -353,10 +349,10 @@ class _Repository implements WorkspaceRepository {
       collections: [
         RequestCollection('catalog', 'Catalog', [], [
           RequestCollection('products', 'Products', [
-            SavedRequest(
+            const SavedRequest(
               'list',
               'List products',
-              const RequestData(url: '{{base}}/products'),
+              RequestData(url: '{{base}}/products'),
             ),
           ]),
         ]),

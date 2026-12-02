@@ -106,3 +106,20 @@ install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
 install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   CONFIGURATIONS Profile;Release
   COMPONENT Runtime)
+
+# Ship the version-pinned capture engine beside the app.
+find_program(CAPTURE_PYTHON NAMES python python3 REQUIRED)
+set(CAPTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/capture/engine")
+add_custom_command(OUTPUT "${CAPTURE_DIR}/mitmdump.exe" "${CAPTURE_DIR}/capture.py"
+  COMMAND "${CAPTURE_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/../tool/stage_capture.py"
+    windows-x86_64.zip "${CAPTURE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../build/capture/cache"
+  DEPENDS "../tool/stage_capture.py" "../assets/traffic/capture.py"
+  VERBATIM)
+add_custom_target(capture_engine DEPENDS "${CAPTURE_DIR}/mitmdump.exe" "${CAPTURE_DIR}/capture.py")
+add_dependencies(${BINARY_NAME} capture_engine)
+install(DIRECTORY "${CAPTURE_DIR}/" DESTINATION "${CMAKE_INSTALL_PREFIX}/capture" COMPONENT Runtime)
+
+# Include the release CRT for machines without a Visual Studio installation.
+set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+include(InstallRequiredSystemLibraries)
+install(PROGRAMS ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)

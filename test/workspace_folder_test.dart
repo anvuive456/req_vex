@@ -10,8 +10,8 @@ import 'package:req_vex/data/workspace_json_codec.dart';
 import 'package:req_vex/domain/history_entry.dart';
 import 'package:req_vex/domain/request_collection.dart';
 import 'package:req_vex/domain/request_data.dart';
-import 'package:req_vex/presentation/req_vex_app.dart';
 import 'package:req_vex/presentation/controls/code_text_field.dart';
+import 'package:req_vex/presentation/req_vex_app.dart';
 import 'package:req_vex/presentation/workspace/request_panel.dart';
 import 'package:two_dimensional_scrollables/two_dimensional_scrollables.dart';
 

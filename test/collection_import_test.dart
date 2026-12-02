@@ -271,7 +271,7 @@ components:
       expect(jsonDecode(requests['/schema']!.body), {
         'name': 'Pen',
         'enabled': false,
-        'children': [],
+        'children': <Object?>[],
         'tags': ['new'],
       });
       expect(requests['/null']!.body, 'null');

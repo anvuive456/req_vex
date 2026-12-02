@@ -4,131 +4,79 @@ import 'package:flutter/widgets.dart';
 
 import '../../application/collection_import/collection_import.dart';
 import '../../application/collection_request_context.dart';
-import '../../application/request_failure.dart';
-import '../../application/request_failure_kind.dart';
-import '../../application/request_script.dart';
+import '../../application/request_runner.dart';
 import '../../application/request_transport.dart';
 import '../../application/workspace_repository.dart';
 import '../../application/workspace_session.dart';
 import '../../application/workspace_snapshot.dart';
-import '../../domain/history_entry.dart';
 import '../../domain/collection_settings.dart';
+import '../../domain/history_entry.dart';
 import '../../domain/request_collection.dart';
 import '../../domain/request_data.dart';
 import '../../domain/response_data.dart';
 import '../../domain/saved_request.dart';
 import 'field_editor.dart';
+import 'request_failure_message.dart';
 import 'request_tab.dart';
 import 'response_body_format.dart';
+import 'sidebar_filter.dart';
+import 'workspace_layout.dart';
 import 'workspace_tab.dart';
 
+/// Open tabs, the persisted workspace, and request sending.
 class WorkspaceViewModel extends ChangeNotifier {
   WorkspaceViewModel(
     this._repository,
-    this._transport,
+    this._runner,
     this._importer,
-    this._scriptRunner,
+    this.layout,
   );
 
   final WorkspaceRepository _repository;
-  final RequestTransport _transport;
+  final RequestRunner _runner;
   final CollectionImporter _importer;
-  final RequestScriptRunner _scriptRunner;
+  final WorkspaceLayout layout;
+  final filter = SidebarFilter();
   final _tabs = <WorkspaceTab>[RequestTab(const RequestData())];
-  final _expanded = <String>{};
-  final search = TextEditingController();
   WorkspaceSession? _session;
   String? _storageError;
   String? _writeError;
   bool _opening = false;
   bool _disposed = false;
   bool _showHistory = false;
-  bool _narrowSidebarOpen = false;
-  bool _wideSidebarVisible = true;
-  bool _responseVisible = true;
   int _active = 0;
-  double _split = 0.5;
-  double _sidebarWidth = 240;
 
   List<WorkspaceTab> get tabs => List.unmodifiable(_tabs);
   WorkspaceTab? get activeTab => _tabs.elementAtOrNull(_active);
-
   WorkspaceSnapshot? get snapshot => _session?.snapshot;
   String? get storageError => _storageError;
   String? get writeError => _writeError;
+
+  /// Whether the sidebar lists History rather than Collections.
   bool get showHistory => _showHistory;
-  bool sidebarVisible({required bool compact}) =>
-      compact ? _narrowSidebarOpen : _wideSidebarVisible;
-  bool get responseVisible => _responseVisible;
-  double get split => _split;
-  double get sidebarWidth => _sidebarWidth;
 
-  String get _query => search.text.trim().toLowerCase();
-  bool get isFiltering => _query.isNotEmpty;
-
-  List<HistoryEntry> get filteredHistory {
-    final query = _query;
-    return (snapshot?.history ?? const <HistoryEntry>[])
-        .where(
-          (entry) => '${entry.request.method} ${entry.request.url}'
-              .toLowerCase()
-              .contains(query),
-        )
-        .toList();
-  }
+  List<HistoryEntry> get filteredHistory =>
+      filter.history(snapshot?.history ?? const []);
 
   List<RequestCollection> get filteredCollections =>
-      (snapshot?.collections ?? const <RequestCollection>[])
-          .where(matchesCollection)
-          .toList();
+      filter.collections(snapshot?.collections ?? const []);
 
-  bool matchesCollectionName(RequestCollection collection) =>
-      collection.name.toLowerCase().contains(_query);
-
-  bool matchesCollection(RequestCollection collection) =>
-      matchesCollectionName(collection) ||
-      matchingRequests(collection).isNotEmpty ||
-      collection.folders.any(matchesCollection);
-
-  Iterable<SavedRequest> matchingRequests(
-    RequestCollection collection, {
-    bool includeAll = false,
-  }) {
-    final query = _query;
-    if (includeAll || matchesCollectionName(collection)) {
-      return collection.requests;
-    }
-    return collection.requests.where(
-      (item) =>
-          item.name.toLowerCase().contains(query) ||
-          item.request.url.toLowerCase().contains(query),
-    );
-  }
-
-  bool isExpanded(String id) => isFiltering || _expanded.contains(id);
+  // Sidebar
 
   void filterChanged() => notifyListeners();
 
   void toggleCollection(String id) {
-    if (!_expanded.remove(id)) _expanded.add(id);
+    filter.toggle(id);
     notifyListeners();
   }
 
-  void navigate({required bool history, required bool compact}) {
-    if (_showHistory != history) search.clear();
+  void showList({required bool history}) {
+    if (_showHistory != history) filter.search.clear();
     _showHistory = history;
-    if (compact) {
-      _narrowSidebarOpen = true;
-    } else {
-      _wideSidebarVisible = true;
-    }
     notifyListeners();
   }
 
-  void dismissSidebar() {
-    _narrowSidebarOpen = false;
-    notifyListeners();
-  }
+  // Storage
 
   Future<void> openStore() async {
     if (_opening || _session != null || _disposed) return;
@@ -139,8 +87,8 @@ class WorkspaceViewModel extends ChangeNotifier {
       final session = await WorkspaceSession.open(_repository);
       if (_disposed) return;
       _session = session;
-      _expanded.addAll(session.snapshot.collections.map((item) => item.id));
-    } catch (_) {
+      filter.expandAll(session.snapshot.collections.map((item) => item.id));
+    } on Object {
       _storageError = 'Local storage could not be opened.';
     } finally {
       _opening = false;
@@ -153,12 +101,14 @@ class WorkspaceViewModel extends ChangeNotifier {
       await _session?.persist();
       if (_disposed || _writeError == null) return;
       _writeError = null;
-    } catch (_) {
+    } on Object {
       if (_disposed) return;
       _writeError = 'Workspace changes could not be written to disk.';
     }
     notifyListeners();
   }
+
+  // Tabs
 
   void openRequest(
     RequestData data, {
@@ -197,7 +147,7 @@ class WorkspaceViewModel extends ChangeNotifier {
 
   void selectTab(int index) {
     _active = index;
-    _narrowSidebarOpen = false;
+    layout.dismissSidebar();
     notifyListeners();
   }
 
@@ -215,35 +165,25 @@ class WorkspaceViewModel extends ChangeNotifier {
     selectTab(_tabs.length - 1);
   }
 
-  Future<bool> saveCollectionSettings(
-    CollectionTab tab,
-    String name,
-    CollectionSettings settings,
-  ) async {
-    final session = _session;
-    final id = tab.collection.id;
-    if (_disposed ||
-        !_tabs.contains(tab) ||
-        session == null ||
-        !session.updateCollectionSettings(id, name, settings)) {
-      return false;
-    }
-    tab.collection = tab.collection.withSettings(name, settings);
+  void closeTab(WorkspaceTab tab) {
+    if (!_removeTab(tab)) return;
     notifyListeners();
-    await persist();
-    if (_disposed || !_tabs.contains(tab) || _writeError != null) return false;
-    if (tab.dirty) {
-      tab.dirty = false;
-      notifyListeners();
+    if (tab is RequestTab) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => tab.dispose());
+    }
+  }
+
+  bool _removeTab(WorkspaceTab tab) {
+    final index = _tabs.indexOf(tab);
+    if (index < 0) return false;
+    _tabs.removeAt(index);
+    if (index < _active || _active >= _tabs.length) {
+      _active = math.max(0, _active - 1);
     }
     return true;
   }
 
-  void editCollection(CollectionTab tab) {
-    if (tab.dirty) return;
-    tab.dirty = true;
-    notifyListeners();
-  }
+  // Request tab editing
 
   void edit(RequestTab tab) {
     tab.ensureInputRows();
@@ -267,24 +207,6 @@ class WorkspaceViewModel extends ChangeNotifier {
     WidgetsBinding.instance.addPostFrameCallback((_) => field.dispose());
   }
 
-  void closeTab(WorkspaceTab tab) {
-    if (!_removeTab(tab)) return;
-    notifyListeners();
-    if (tab is RequestTab) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => tab.dispose());
-    }
-  }
-
-  bool _removeTab(WorkspaceTab tab) {
-    final index = _tabs.indexOf(tab);
-    if (index < 0) return false;
-    _tabs.removeAt(index);
-    if (index < _active || _active >= _tabs.length) {
-      _active = math.max(0, _active - 1);
-    }
-    return true;
-  }
-
   void selectRequestSection(RequestTab tab, int index) {
     tab.requestSection = index;
     notifyListeners();
@@ -305,30 +227,7 @@ class WorkspaceViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void changeSplit(double split) {
-    _split = split;
-    notifyListeners();
-  }
-
-  void toggleSidebar({required bool compact}) {
-    if (compact) {
-      _narrowSidebarOpen = !_narrowSidebarOpen;
-    } else {
-      _wideSidebarVisible = !_wideSidebarVisible;
-    }
-    notifyListeners();
-  }
-
-  void changeSidebarWidth(double width) {
-    if (_sidebarWidth == width) return;
-    _sidebarWidth = width;
-    notifyListeners();
-  }
-
-  void toggleResponse() {
-    _responseVisible = !_responseVisible;
-    notifyListeners();
-  }
+  // Collections
 
   Future<void> createCollection(String name) async {
     final session = _session;
@@ -364,9 +263,39 @@ class WorkspaceViewModel extends ChangeNotifier {
 
   void _showCollection(String id) {
     final path = _session?.collectionPath(id);
-    if (path != null) _expanded.addAll(path.map((item) => item.id));
+    if (path != null) filter.expandAll(path.map((item) => item.id));
     _showHistory = false;
-    search.clear();
+    filter.search.clear();
+  }
+
+  Future<bool> saveCollectionSettings(
+    CollectionTab tab,
+    String name,
+    CollectionSettings settings,
+  ) async {
+    final session = _session;
+    final id = tab.collection.id;
+    if (_disposed ||
+        !_tabs.contains(tab) ||
+        session == null ||
+        !session.updateCollectionSettings(id, name, settings)) {
+      return false;
+    }
+    tab.collection = tab.collection.withSettings(name, settings);
+    notifyListeners();
+    await persist();
+    if (_disposed || !_tabs.contains(tab) || _writeError != null) return false;
+    if (tab.dirty) {
+      tab.dirty = false;
+      notifyListeners();
+    }
+    return true;
+  }
+
+  void editCollection(CollectionTab tab) {
+    if (tab.dirty) return;
+    tab.dirty = true;
+    notifyListeners();
   }
 
   Future<void> deleteCollection(String id) async {
@@ -379,7 +308,7 @@ class WorkspaceViewModel extends ChangeNotifier {
       if (deletedIds.contains(tab.collection.id)) _removeTab(tab);
     }
     for (final node in collection.tree) {
-      _expanded.remove(node.id);
+      filter.collapse(node.id);
       for (final item in node.requests) {
         _detach(item.id);
       }
@@ -387,6 +316,8 @@ class WorkspaceViewModel extends ChangeNotifier {
     notifyListeners();
     await persist();
   }
+
+  // Saved requests and history
 
   Future<void> deleteSaved(String collectionId, String requestId) async {
     final session = _session;
@@ -446,15 +377,7 @@ class WorkspaceViewModel extends ChangeNotifier {
     await persist();
   }
 
-  @override
-  void dispose() {
-    _disposed = true;
-    search.dispose();
-    for (final tab in _tabs.whereType<RequestTab>()) {
-      tab.dispose();
-    }
-    super.dispose();
-  }
+  // Sending
 
   List<RequestCollection> _requestCollectionPath(RequestTab tab) {
     final savedId = tab.savedId;
@@ -473,13 +396,20 @@ class WorkspaceViewModel extends ChangeNotifier {
   Future<void> send(RequestTab tab) async {
     if (_disposed || !_tabs.contains(tab) || tab.operation != null) return;
     final original = tab.data;
-    final hasScript = original.script.trim().isNotEmpty;
-    tab.scriptOutput.clear();
     final path = _requestCollectionPath(tab);
-    final RequestData data;
+    tab.scriptOutput.clear();
+    final started = DateTime.now();
+    final RequestOperation operation;
     try {
-      data = CollectionRequestContext.resolve(original, path);
-      if (!hasScript) data.uri;
+      operation = _runner.start(
+        original,
+        path,
+        onLog: (line) {
+          if (_disposed || !_tabs.contains(tab)) return;
+          tab.scriptOutput.add(line);
+          notifyListeners();
+        },
+      );
     } on FormatException catch (error) {
       tab.error = error.message;
       tab.response = null;
@@ -487,21 +417,6 @@ class WorkspaceViewModel extends ChangeNotifier {
       notifyListeners();
       return;
     }
-
-    final started = DateTime.now();
-    final operation = hasScript
-        ? startScriptedRequest(
-            transport: _transport,
-            runner: _scriptRunner,
-            request: data,
-            variables: CollectionRequestContext.variablesFor(path),
-            onLog: (line) {
-              if (_disposed || !_tabs.contains(tab)) return;
-              tab.scriptOutput.add(line);
-              notifyListeners();
-            },
-          )
-        : _transport.start(data);
     tab.operation = operation;
     tab.response = null;
     tab.error = null;
@@ -513,18 +428,8 @@ class WorkspaceViewModel extends ChangeNotifier {
     String? error;
     try {
       response = await operation.response;
-    } on RequestFailure catch (failure) {
-      error = switch (failure.kind) {
-        RequestFailureKind.timeout =>
-          'The server did not finish responding within 30 seconds.',
-        RequestFailureKind.tls =>
-          'The TLS handshake failed. Check the server certificate.',
-        RequestFailureKind.connection => 'Connection failed. ${failure.detail}',
-        RequestFailureKind.invalid => failure.detail,
-        RequestFailureKind.unknown => 'Request failed. ${failure.detail}',
-      };
-    } catch (exception) {
-      error = 'Request failed. $exception';
+    } on Object catch (failure) {
+      error = requestFailureMessage(failure);
     }
     if (_disposed || !_tabs.contains(tab) || tab.operation != operation) return;
     tab.operation = null;
@@ -547,5 +452,15 @@ class WorkspaceViewModel extends ChangeNotifier {
     operation.cancel();
     tab.error = 'Request canceled.';
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    filter.dispose();
+    for (final tab in _tabs.whereType<RequestTab>()) {
+      tab.dispose();
+    }
+    super.dispose();
   }
 }

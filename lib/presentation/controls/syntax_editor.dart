@@ -56,7 +56,8 @@ class _SyntaxEditorState extends State<SyntaxEditor> {
   static final _jsonMode = langJson.copyWith(
     Mode(
       contains: [
-        for (final mode in langJson.contains!)
+        // re_highlight types `contains` as dynamic; JSON's is a list of modes.
+        for (final mode in langJson.contains as List<Mode>)
           if (mode.beginKeywords == null) mode,
         Mode(className: 'literal', match: r'\b(?:true|false|null)\b'),
       ],
@@ -453,7 +454,6 @@ class _SyntaxEditorState extends State<SyntaxEditor> {
                 controller: controller,
                 notifier: notifier,
                 textStyle: VexTheme.text(
-                  size: CodeEditorTheme.fontSize,
                   color: VexTheme.subtle,
                   code: true,
                 ).copyWith(height: CodeEditorTheme.lineHeight),

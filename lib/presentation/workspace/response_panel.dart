@@ -4,7 +4,6 @@ import '../../domain/response_data.dart';
 import '../theme/vex_theme.dart';
 import 'empty_panel.dart';
 import 'field_table.dart';
-import 'panel_heading.dart';
 import 'request_tab.dart';
 import 'response_body.dart';
 import 'response_body_format.dart';
@@ -30,9 +29,7 @@ class ResponsePanel extends StatelessWidget {
     final error = tab.error;
     final statusColor = switch (response?.status ?? 0) {
       _ when error != null => VexTheme.error,
-      >= 400 => VexTheme.error,
-      >= 300 => VexTheme.warning,
-      >= 200 => VexTheme.success,
+      final status when status >= 200 => VexTheme.httpStatus(status),
       _ when busy => VexTheme.accent,
       _ => VexTheme.subtle,
     };

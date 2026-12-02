@@ -154,7 +154,7 @@ curl https://example.test --data-raw $'Caf\xc3\xa9\nVi\u1ec7t'
     await enter(
       tester,
       'Request URL',
-      "curl \\\n"
+      'curl \\\n'
           "--json '{\"ok\":true}' https://example.test/api?from=cli",
     );
     await tester.pumpAndSettle();

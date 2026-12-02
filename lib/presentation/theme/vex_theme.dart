@@ -25,6 +25,14 @@ abstract final class VexTheme {
   static const error = Color(0xFF9C3D32);
   static const warning = Color(0xFF81520E);
 
+  /// Semantic color for an HTTP status code.
+  static Color httpStatus(int status) => switch (status) {
+    >= 400 => error,
+    >= 300 => warning,
+    >= 200 => success,
+    _ => subtle,
+  };
+
   static String get sans => Platform.isWindows ? 'Segoe UI' : 'Helvetica Neue';
   static String get mono => Platform.isWindows ? 'Consolas' : 'Menlo';
 

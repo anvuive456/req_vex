@@ -17,34 +17,27 @@ class _VexButtonState extends State<VexButton> {
         ? VexTheme.subtle
         : widget.primary
         ? VexTheme.paper
-        : widget.dark
-        ? VexTheme.shellText
         : widget.selected
         ? VexTheme.accent
         : VexTheme.ink;
-    final highlight = widget.dark ? VexTheme.shellBorder : VexTheme.active;
-    final background = switch ((widget.primary, widget.dark, enabled)) {
-      (true, _, false) => VexTheme.subtle,
-      (true, _, true) =>
+    const highlight = VexTheme.active;
+    final background = switch ((widget.primary, enabled)) {
+      (true, false) => VexTheme.subtle,
+      (true, true) =>
         _pressed
             ? VexTheme.accentPressed
             : _hover
             ? VexTheme.accentHover
             : VexTheme.accent,
-      (_, true, _) when widget.selected || (_hover && enabled) => highlight,
-      (_, _, _)
-          when (widget.selected && widget.fillSelection) ||
-              (_hover && enabled) =>
+      _ when (widget.selected && widget.fillSelection) || (_hover && enabled) =>
         highlight,
       _ => widget.backgroundColor ?? highlight.withAlpha(0),
     };
-    final focusBorder = widget.dark || widget.primary
-        ? VexTheme.shellMuted
-        : VexTheme.accent;
+    final focusBorder = widget.primary ? VexTheme.shellMuted : VexTheme.accent;
     final border = _focus
         ? focusBorder
         : widget.outline
-        ? (widget.dark ? VexTheme.shellBorder : VexTheme.line)
+        ? VexTheme.line
         : focusBorder.withAlpha(0);
 
     return Semantics(

@@ -1,9 +1,8 @@
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 
 import '../../application/curl_request.dart';
-
 import '../../domain/request_data.dart';
 import '../controls/choose_menu.dart';
 import '../controls/vex_button.dart';
