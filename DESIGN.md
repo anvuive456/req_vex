@@ -37,3 +37,7 @@ The panes switch to Request and Response tabs when the work area is narrower tha
 The footer shows the local workspace label and toggles for the Request and Response panes. A single visible pane fills the work area. Storage errors appear immediately above the footer.
 
 Params and Headers extend to the pane edges with a fixed header and thin dividers between cells. Data rows are approximately 40 px tall, with longer response values able to wrap. Editable cells keep a cobalt border while focused.
+
+## Traffic
+
+Traffic uses the Workspace surfaces. The capture bar matches the 44 px tab strip on the rail color, with **Start capture** as the primary action and a status dot: cobalt while starting or stopping, success while capturing, error after a failure. Filters sit below it as section tabs. The request table has a pinned rail-colored heading row, 32 px rows on paper, and thin dividers between cells; it scrolls in both directions and keeps a minimum width of 820 px. Methods use method labels, status codes use the HTTP status colors, and URLs, addresses and measurements use the monospace face. The selected request uses the Selection color and opens a details pane on the trailing side.

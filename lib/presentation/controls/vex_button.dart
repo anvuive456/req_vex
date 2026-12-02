@@ -14,7 +14,6 @@ class VexButton extends StatefulWidget {
     this.selected = false,
     this.fillSelection = true,
     this.primary = false,
-    this.dark = false,
     this.outline = false,
     this.backgroundColor,
     this.height = 32,
@@ -30,7 +29,6 @@ class VexButton extends StatefulWidget {
   final bool selected;
   final bool fillSelection;
   final bool primary;
-  final bool dark;
   final bool outline;
   final Color? backgroundColor;
   final double height;

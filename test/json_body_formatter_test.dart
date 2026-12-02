@@ -1,5 +1,5 @@
-import 'package:req_vex/presentation/controls/json_body_formatter.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:req_vex/presentation/controls/json_body_formatter.dart';
 
 void main() {
   test(

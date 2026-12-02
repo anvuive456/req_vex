@@ -13,10 +13,9 @@ void main() {
       WidgetsFlutterBinding.ensureInitialized();
       runApp(createApp());
     },
-    (e, stk) {
-      print("Error:$e");
-      print("Stack trace:$stk");
-    },
+    (error, stack) => FlutterError.reportError(
+      FlutterErrorDetails(exception: error, stack: stack),
+    ),
   );
 }
 

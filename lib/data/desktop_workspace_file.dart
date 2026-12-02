@@ -2,7 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
-Future<File> desktopWorkspaceFile() async {
+/// The per-user `Req Vex` data directory.
+Future<Directory> desktopDataDirectory() async {
   final String? base;
   if (Platform.isMacOS) {
     base = await const MethodChannel(
@@ -18,6 +19,9 @@ Future<File> desktopWorkspaceFile() async {
   if (base == null) {
     throw StateError('Application data folder is unavailable.');
   }
-  final separator = Platform.pathSeparator;
-  return File('$base${separator}Req Vex${separator}workspace.json');
+  return Directory('$base${Platform.pathSeparator}Req Vex');
 }
+
+Future<File> desktopWorkspaceFile() async => File(
+  '${(await desktopDataDirectory()).path}${Platform.pathSeparator}workspace.json',
+);

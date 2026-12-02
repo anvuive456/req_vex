@@ -42,12 +42,7 @@ class _ScriptSession implements RequestScriptSession {
     final ready = Completer<InAppWebViewController>();
     final view = HeadlessInAppWebView(
       initialData: InAppWebViewInitialData(data: html),
-      initialSettings: InAppWebViewSettings(
-        javaScriptCanOpenWindowsAutomatically: false,
-        allowFileAccessFromFileURLs: false,
-        allowUniversalAccessFromFileURLs: false,
-        incognito: true,
-      ),
+      initialSettings: InAppWebViewSettings(incognito: true),
       onLoadStop: (controller, _) {
         if (!ready.isCompleted) ready.complete(controller);
       },
@@ -79,7 +74,7 @@ class _ScriptSession implements RequestScriptSession {
         throw const FormatException('Script returned no result.');
       }
       final resultMap = jsonDecode(raw) as Map<String, dynamic>;
-      if (resultMap['logs'] case final List logs) {
+      if (resultMap['logs'] case final List<Object?> logs) {
         for (final line in logs.whereType<String>()) {
           _onLog(line);
         }

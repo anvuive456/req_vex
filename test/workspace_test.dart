@@ -12,16 +12,16 @@ import 'package:re_editor/re_editor.dart';
 import 'package:req_vex/application/collection_request_context.dart';
 import 'package:req_vex/application/request_failure.dart';
 import 'package:req_vex/application/request_failure_kind.dart';
-import 'package:req_vex/main.dart';
 import 'package:req_vex/data/io_request_transport.dart';
 import 'package:req_vex/data/json_workspace_repository.dart';
 import 'package:req_vex/domain/field.dart';
 import 'package:req_vex/domain/request_data.dart';
 import 'package:req_vex/domain/response_data.dart';
+import 'package:req_vex/main.dart';
+import 'package:req_vex/presentation/controls/code_text_field.dart';
 import 'package:req_vex/presentation/controls/syntax_editor.dart';
 import 'package:req_vex/presentation/controls/vex_button.dart';
 import 'package:req_vex/presentation/controls/vex_input.dart';
-import 'package:req_vex/presentation/controls/code_text_field.dart';
 import 'package:req_vex/presentation/theme/code_editor_theme.dart';
 import 'package:req_vex/presentation/theme/vex_theme.dart';
 import 'package:req_vex/presentation/workspace/field_table.dart';
@@ -29,8 +29,8 @@ import 'package:req_vex/presentation/workspace/request_panel.dart';
 import 'package:req_vex/presentation/workspace/request_tab.dart';
 import 'package:req_vex/presentation/workspace/response_html_preview.dart';
 import 'package:req_vex/presentation/workspace/response_panel.dart';
-import 'package:req_vex/presentation/workspace/windows_webview_scroll.dart';
 import 'package:req_vex/presentation/workspace/splitter.dart';
+import 'package:req_vex/presentation/workspace/windows_webview_scroll.dart';
 import 'package:req_vex/presentation/workspace/workspace_footer.dart';
 import 'package:req_vex/presentation/workspace/workspace_sidebar.dart';
 
@@ -123,7 +123,6 @@ void main() {
         PointerScrollEvent(
           position: location,
           scrollDelta: delta,
-          kind: PointerDeviceKind.mouse,
           viewId: tester.view.viewId,
         ),
       );
@@ -887,9 +886,14 @@ void main() {
     final localFile = File('${directory.path}/Req Vex/workspace.json');
     await pumpUntil(tester, localFile.existsSync);
     final saved =
-        jsonDecode(localFile.readAsStringSync()) as Map<String, dynamic>;
+        jsonDecode(localFile.readAsStringSync()) as Map<String, Object?>;
+    final collection =
+        (saved['collections']! as List<Object?>).first! as Map<String, Object?>;
+    final request =
+        (collection['requests']! as List<Object?>).first!
+            as Map<String, Object?>;
     expect(
-      saved['collections'][0]['requests'][0]['request']['body'],
+      (request['request']! as Map<String, Object?>)['body'],
       '{"name":"Example"}',
     );
 

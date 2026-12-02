@@ -3,11 +3,11 @@ import 'package:req_vex/presentation/controls/syntax_diagnostic.dart';
 
 void main() {
   test('checks JavaScript with modern expressions and literal delimiters', () {
-    const source = r"""
+    const source = r'''
 const match = /[(){}]/.test(")");
 const value = config?.items?.[0] ?? 42;
 const label = `${value}: ${match}`;
-""";
+''';
     expect(checkJavaScriptSyntax(source), isNull);
 
     final unexpected = checkJavaScriptSyntax(

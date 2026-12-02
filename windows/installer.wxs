@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Req Vex" Language="1033" Version="0.1.0" Manufacturer="Req Vex" UpgradeCode="9935D870-1374-4726-9887-40F86041541D">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64"/>
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Req Vex is installed."/>
+    <MediaTemplate EmbedCab="yes"/>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="Req Vex"/>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Component Id="MenuShortcut" Guid="B03377B4-2485-457F-BC1F-9E0553B4EA84" Win64="yes">
+          <Shortcut Id="OpenReqVex" Name="Req Vex" Target="[INSTALLFOLDER]req_vex.exe" WorkingDirectory="INSTALLFOLDER"/>
+          <RegistryValue Root="HKCU" Key="Software\Req Vex" Name="Shortcut" Type="integer" Value="1" KeyPath="yes"/>
+        </Component>
+      </Directory>
+    </Directory>
+    <Feature Id="Application" Title="Req Vex" Level="1">
+      <ComponentGroupRef Id="ReleaseFiles"/>
+      <ComponentRef Id="MenuShortcut"/>
+    </Feature>
+  </Product>
+</Wix>

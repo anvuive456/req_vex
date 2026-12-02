@@ -11,7 +11,7 @@ class OpenApiCollectionDecoder {
   static const _prettyJson = JsonEncoder.withIndent('  ');
 
   ImportedCollection decode(Object? document, {Uri? location}) {
-    if (document is! Map ||
+    if (document is! Map<Object?, Object?> ||
         document['openapi'] is! String ||
         !(document['openapi'] as String).startsWith('3.')) {
       throw const FormatException(
@@ -26,7 +26,9 @@ class OpenApiCollectionDecoder {
     }
 
     final parents = <String, String?>{};
-    for (final tag in _list(document['tags']).whereType<Map>()) {
+    for (final tag in _list(
+      document['tags'],
+    ).whereType<Map<Object?, Object?>>()) {
       final name = tag['name'];
       final parent = tag['parent'];
       if (name is String && name.trim().isNotEmpty) {
@@ -105,11 +107,11 @@ class OpenApiCollectionDecoder {
     String method,
     String path,
     String base,
-    Map pathItem,
-    Map operation,
-    Map document,
+    Map<Object?, Object?> pathItem,
+    Map<Object?, Object?> operation,
+    Map<Object?, Object?> document,
   ) {
-    final parameters = <(String, String), Map>{};
+    final parameters = <(String, String), Map<Object?, Object?>>{};
     for (final value in [
       ..._list(pathItem['parameters']),
       ..._list(operation['parameters']),
@@ -127,22 +129,26 @@ class OpenApiCollectionDecoder {
     for (final entry in parameters.entries) {
       final (location, name) = entry.key;
       final sample = _sample(entry.value, document);
-      final text = sample is Map || sample is List
+      final text = sample is Map<Object?, Object?> || sample is List<Object?>
           ? jsonEncode(sample)
           : sample?.toString() ?? '';
       switch (location) {
         case 'path' when sample != null:
           path = path.replaceAll('{$name}', Uri.encodeComponent(text));
         case 'query' when sample != null || entry.value['required'] == true:
-          if (sample is List &&
+          if (sample is List<Object?> &&
               entry.value['explode'] != false &&
               (entry.value['style'] ?? 'form') == 'form') {
             query.addAll(sample.map((item) => Field(name, item.toString())));
           } else {
-            query.add(Field(name, sample is List ? sample.join(',') : text));
+            query.add(
+              Field(name, sample is List<Object?> ? sample.join(',') : text),
+            );
           }
         case 'header' when sample != null || entry.value['required'] == true:
-          headers.add(Field(name, sample is List ? sample.join(',') : text));
+          headers.add(
+            Field(name, sample is List<Object?> ? sample.join(',') : text),
+          );
       }
     }
 
@@ -164,7 +170,10 @@ class OpenApiCollectionDecoder {
     );
   }
 
-  _ImportedBody? _body(Map content, Map document) {
+  _ImportedBody? _body(
+    Map<Object?, Object?> content,
+    Map<Object?, Object?> document,
+  ) {
     final mediaTypes = content.keys.whereType<String>().toList();
     RequestBodyMode bodyMode(String mediaType) {
       final type = mediaType.split(';').first.trim().toLowerCase();
@@ -199,7 +208,11 @@ class OpenApiCollectionDecoder {
       final value = example != null
           ? example.value
           : canGenerate
-          ? _schemaSample(schema, document, Set<Map>.identity())
+          ? _schemaSample(
+              schema,
+              document,
+              Set<Map<Object?, Object?>>.identity(),
+            )
           : _schemaExample(_resolve(schema, document));
       if (identical(value, _missing)) {
         if (canGenerate) emptyBody ??= _ImportedBody(mediaType, mode);
@@ -236,7 +249,7 @@ class OpenApiCollectionDecoder {
     if (mode == RequestBodyMode.json) {
       return _ImportedBody(mediaType, mode, text: _prettyJson.convert(value));
     }
-    if (mode.usesFields && value is Map) {
+    if (mode.usesFields && value is Map<Object?, Object?>) {
       return _ImportedBody(
         mediaType,
         mode,
@@ -244,7 +257,9 @@ class OpenApiCollectionDecoder {
           for (final entry in value.entries)
             if (entry.key is String)
               for (final field
-                  in entry.value is List ? entry.value as List : [entry.value])
+                  in entry.value is List<Object?>
+                      ? entry.value as List<Object?>
+                      : [entry.value])
                 RequestBodyField(entry.key as String, _sampleText(field)),
         ],
       );
@@ -259,7 +274,10 @@ class OpenApiCollectionDecoder {
     return null;
   }
 
-  ({Object? value, bool serialized})? _example(Map item, Map document) {
+  ({Object? value, bool serialized})? _example(
+    Map<Object?, Object?> item,
+    Map<Object?, Object?> document,
+  ) {
     if (item.containsKey('example')) {
       return (value: item['example'], serialized: false);
     }
@@ -277,7 +295,11 @@ class OpenApiCollectionDecoder {
     return null;
   }
 
-  Object? _schemaSample(Object? value, Map document, Set<Map> ancestors) {
+  Object? _schemaSample(
+    Object? value,
+    Map<Object?, Object?> document,
+    Set<Map<Object?, Object?>> ancestors,
+  ) {
     final schema = _resolve(value, document);
     if (schema.isEmpty ||
         schema['readOnly'] == true ||
@@ -300,7 +322,7 @@ class OpenApiCollectionDecoder {
       var hasObject = false;
       for (final part in _list(schema['allOf'])) {
         final sample = _schemaSample(part, document, ancestors);
-        if (sample is Map) {
+        if (sample is Map<Object?, Object?>) {
           hasObject = true;
           for (final entry in sample.entries) {
             if (entry.key is String) {
@@ -317,7 +339,7 @@ class OpenApiCollectionDecoder {
         }
       }
       final types = schema['type'];
-      final type = types is List
+      final type = types is List<Object?>
           ? types.where((type) => type != 'null').firstOrNull ??
                 types.firstOrNull
           : types;
@@ -342,7 +364,7 @@ class OpenApiCollectionDecoder {
     }
   }
 
-  Object? _schemaExample(Map schema) {
+  Object? _schemaExample(Map<Object?, Object?> schema) {
     if (schema.containsKey('example')) return schema['example'];
     final examples = _list(schema['examples']);
     if (examples.isNotEmpty) return examples.first;
@@ -356,7 +378,7 @@ class OpenApiCollectionDecoder {
   String _sampleText(Object? value) =>
       value is String ? value : jsonEncode(value);
 
-  Object? _sample(Map item, Map document) {
+  Object? _sample(Map<Object?, Object?> item, Map<Object?, Object?> document) {
     final example = _object(item['examples']).values.firstOrNull;
     final schema = _resolve(item['schema'], document);
     return item['example'] ??
@@ -367,7 +389,10 @@ class OpenApiCollectionDecoder {
         _list(schema['enum']).firstOrNull;
   }
 
-  Map _resolve(Object? value, Map document) {
+  Map<Object?, Object?> _resolve(
+    Object? value,
+    Map<Object?, Object?> document,
+  ) {
     final visited = <String>{};
     var object = _object(value);
     var reference = object[r'$ref'];
@@ -388,8 +413,10 @@ class OpenApiCollectionDecoder {
     return object;
   }
 
-  Map _object(Object? value) => value is Map ? value : const {};
-  List _list(Object? value) => value is List ? value : const [];
+  Map<Object?, Object?> _object(Object? value) =>
+      value is Map<Object?, Object?> ? value : const {};
+  List<Object?> _list(Object? value) =>
+      value is List<Object?> ? value : const [];
 }
 
 class _ImportedBody {

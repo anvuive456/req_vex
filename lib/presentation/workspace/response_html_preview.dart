@@ -120,7 +120,6 @@ ${widget.html}
       incognito: true,
       useShouldOverrideUrlLoading: true,
       useShouldInterceptRequest: Platform.isWindows,
-      isInspectable: false,
       allowFileAccess: false,
     ),
     onWebViewCreated: (controller) => _controller = controller,

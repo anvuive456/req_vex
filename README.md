@@ -40,3 +40,11 @@ The importer supports HTTP methods, headers, query parameters, Basic auth,
 cookies, and text, JSON, URL-encoded, or multipart bodies. It parses one command
 as text. Shell substitutions, file-backed raw bodies, and unsupported flags
 such as redirect or TLS overrides are reported in the import dialog.
+
+## Traffic capture
+
+Open **Traffic** and select **Start capture** to record local HTTP requests. Approve the operating system's capture permission when prompted. To inspect HTTPS, open **Open HTTPS certificate** and trust the public certificate for the account or application being tested. The private CA key stays in the user's Req Vex data directory. Apps with certificate pinning may reject interception.
+
+Select a request to inspect its request and response headers and body previews. Capture continues while you use other workspace views. **Stop capture** ends the session. The table keeps the latest 1,000 requests in memory and previews up to 8 KiB per body.
+
+Desktop builds use Python 3 on the build machine to stage a checksum-pinned mitmproxy distribution. End users receive the engine with the application. On Windows x64, build the Flutter release, then run `windows/package.ps1 -WixDirectory <path-to-WiX-3-bin>` to create `build/installer/Req-Vex-x64.msi`.
