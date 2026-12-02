@@ -58,6 +58,52 @@ class _WorkspaceState extends State<Workspace> {
     }
   }
 
+  Future<void> _importCurl() async {
+    final request = await showGeneralDialog<RequestData>(
+      context: context,
+      barrierLabel: 'Cancel',
+      barrierDismissible: true,
+      barrierColor: VexTheme.shell.withAlpha(0x60),
+      pageBuilder: (context, _, _) => const ImportCurlDialog(),
+    );
+    if (mounted && request != null) _model.openRequest(request, unsaved: true);
+  }
+
+  Future<bool> _copyCurl(RequestTab tab) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: _model.curlCommand(tab)));
+      return true;
+    } on FormatException catch (error) {
+      if (mounted) await _curlError(error.message);
+      return false;
+    } on PlatformException {
+      if (mounted) await _curlError('Could not write to the clipboard.');
+      return false;
+    }
+  }
+
+  Future<void> _curlError(String message) => showGeneralDialog<void>(
+    context: context,
+    barrierLabel: 'Dismiss',
+    barrierDismissible: true,
+    barrierColor: VexTheme.shell.withAlpha(0x60),
+    pageBuilder: (context, _, _) => DialogFrame(
+      title: 'Could not copy as cURL',
+      children: [
+        Text(message, style: VexTheme.text(color: VexTheme.subtle)),
+        const SizedBox(height: 16),
+        Align(
+          alignment: Alignment.centerRight,
+          child: VexButton(
+            label: 'OK',
+            primary: true,
+            onPress: () => Navigator.of(context).pop(),
+          ),
+        ),
+      ],
+    ),
+  );
+
   Future<void> _newFolder(RequestCollection parent) async {
     final choice = await _nameDialog(
       title: 'New folder',
@@ -265,6 +311,8 @@ class _WorkspaceState extends State<Workspace> {
         onSelect: _model.selectTab,
         onClose: _close,
         onNewRequest: _model.newRequest,
+        onImportCurl: _importCurl,
+        onCopyCurl: tab == null ? null : () => _copyCurl(tab),
       ),
       if (active == null)
         Expanded(

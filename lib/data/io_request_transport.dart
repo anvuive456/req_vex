@@ -55,14 +55,7 @@ class IoRequestTransport implements RequestTransport {
     final text = switch (data.bodyMode) {
       RequestBodyMode.raw || RequestBodyMode.json => data.body,
       RequestBodyMode.formData => '',
-      RequestBodyMode.urlEncoded =>
-        fields
-            .where((field) => field.type == RequestBodyFieldType.text)
-            .map(
-              (field) =>
-                  '${Uri.encodeQueryComponent(field.name)}=${Uri.encodeQueryComponent(field.value)}',
-            )
-            .join('&'),
+      RequestBodyMode.urlEncoded => encodeFormFields(fields),
     };
     if (data.bodyMode == RequestBodyMode.json && text.isNotEmpty) {
       try {

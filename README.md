@@ -27,3 +27,16 @@ afterResponse((response) => {
 whether the body was truncated. Use `response.json()` for a JSON response.
 Logs appear under **Script output**. An error before sending stops the request.
 An error in an after-response callback is logged alongside the received response.
+
+## cURL
+
+Use the **cURL** menu in the workspace tab bar. **Import cURL** opens a request
+draft from a pasted Bash-style command, including browser “Copy as cURL”
+commands. **Copy as cURL** puts the active request on the clipboard in Bash
+syntax, with environment variables and inherited auth already resolved. Script
+hooks run when you select **Send** in Req Vex.
+
+The importer supports HTTP methods, headers, query parameters, Basic auth,
+cookies, and text, JSON, URL-encoded, or multipart bodies. It parses one command
+as text. Shell substitutions, file-backed raw bodies, and unsupported flags
+such as redirect or TLS overrides are reported in the import dialog.

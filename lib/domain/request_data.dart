@@ -25,6 +25,18 @@ class RequestBodyField extends Field {
   final String filePath;
 }
 
+String encodeFormFields(Iterable<RequestBodyField> fields) => fields
+    .where(
+      (field) =>
+          field.name.trim().isNotEmpty &&
+          field.type == RequestBodyFieldType.text,
+    )
+    .map(
+      (field) =>
+          '${Uri.encodeQueryComponent(field.name)}=${Uri.encodeQueryComponent(field.value)}',
+    )
+    .join('&');
+
 class RequestData {
   const RequestData({
     this.method = 'GET',
