@@ -13,10 +13,7 @@ void main() {
     'presentation': {'domain', 'application', 'presentation'},
   };
   // Only the composition roots choose concrete data implementations.
-  const compositionRoots = {
-    'lib/main.dart',
-    'lib/presentation/req_vex_app.dart',
-  };
+  const compositionRoots = {'lib/main.dart', 'lib/di.dart'};
 
   final sources = Directory('lib')
       .listSync(recursive: true)
@@ -53,7 +50,7 @@ void main() {
 
   test('lib/ contains only the known layers', () {
     final unknown = sources.where(
-      (path) => path != 'lib/main.dart' && layerOf(path) == null,
+      (path) => !compositionRoots.contains(path) && layerOf(path) == null,
     );
     expect(unknown, isEmpty);
   });
