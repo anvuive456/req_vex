@@ -31,6 +31,7 @@ class AppShell extends StatefulWidget {
     required this.importer,
     required this.scriptRunner,
     required this.traffic,
+    this.trafficModel,
     super.key,
   });
 
@@ -39,6 +40,7 @@ class AppShell extends StatefulWidget {
   final CollectionImporter importer;
   final RequestScriptRunner scriptRunner;
   final TrafficServices traffic;
+  final TrafficViewModel? trafficModel;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -53,7 +55,7 @@ class _AppShellState extends State<AppShell> {
     _layout,
   );
   late final _actions = WorkspaceActions(_workspace);
-  late final _traffic = TrafficViewModel(widget.traffic);
+  late final _traffic = widget.trafficModel ?? TrafficViewModel(widget.traffic);
   AppSection _section = AppSection.workspace;
 
   @override
