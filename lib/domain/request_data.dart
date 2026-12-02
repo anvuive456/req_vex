@@ -17,6 +17,7 @@ class RequestBodyField extends Field {
   const RequestBodyField(
     super.name,
     super.value, {
+    super.enabled,
     this.type = RequestBodyFieldType.text,
     this.filePath = '',
   });
@@ -28,6 +29,7 @@ class RequestBodyField extends Field {
 String encodeFormFields(Iterable<RequestBodyField> fields) => fields
     .where(
       (field) =>
+          field.enabled &&
           field.name.trim().isNotEmpty &&
           field.type == RequestBodyFieldType.text,
     )
@@ -67,7 +69,7 @@ class RequestData {
     }
 
     final extra = params
-        .where((field) => field.name.trim().isNotEmpty)
+        .where((field) => field.enabled && field.name.trim().isNotEmpty)
         .map(
           (field) =>
               '${Uri.encodeQueryComponent(field.name)}=${Uri.encodeQueryComponent(field.value)}',

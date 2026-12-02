@@ -59,7 +59,7 @@ class CollectionRequestContext {
         });
 
     List<Field> fields(List<Field> source) => [
-      for (final field in source)
+      for (final field in source.where((field) => field.enabled))
         Field(resolve(field.name), resolve(field.value)),
     ];
 
@@ -127,7 +127,9 @@ class CollectionRequestContext {
       bodyMode: request.bodyMode,
       bodyFields: [
         if (request.bodyMode.usesFields)
-          for (final field in request.bodyFields)
+          for (final field in request.bodyFields.where(
+            (field) => field.enabled,
+          ))
             if (request.bodyMode == RequestBodyMode.formData ||
                 field.type == RequestBodyFieldType.text)
               RequestBodyField(

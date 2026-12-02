@@ -25,7 +25,6 @@ class RequestPanel extends StatelessWidget {
     this.environmentVariables = const {},
     required this.onSelect,
     required this.onEdited,
-    required this.onAddField,
     required this.onRemoveField,
     this.pickBodyFile = openFile,
   });
@@ -35,7 +34,6 @@ class RequestPanel extends StatelessWidget {
   final Set<String> environmentVariables;
   final ValueChanged<int> onSelect;
   final VoidCallback onEdited;
-  final ValueChanged<List<FieldEditor>> onAddField;
   final void Function(List<FieldEditor> fields, FieldEditor field)
   onRemoveField;
   final Future<XFile?> Function() pickBodyFile;
@@ -111,7 +109,7 @@ class RequestPanel extends StatelessWidget {
               border: Border(top: BorderSide(color: VexTheme.line)),
             ),
             child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               shrinkWrap: true,
               children: [
                 Text(
@@ -229,7 +227,7 @@ class RequestPanel extends StatelessWidget {
       final label = _fieldTypeLabels[field.type]!;
       return VexButton(
         label: 'Body field $row type, $label',
-        height: 40,
+        height: 30,
         centerLabel: false,
         padding: const EdgeInsets.symmetric(
           horizontal: VexTheme.tableCellHorizontalPadding,
@@ -275,7 +273,7 @@ class RequestPanel extends StatelessWidget {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: Row(
             children: [
               Expanded(
@@ -283,13 +281,6 @@ class RequestPanel extends StatelessWidget {
                   help,
                   style: VexTheme.text(size: 12, color: VexTheme.subtle),
                 ),
-              ),
-              VexButton(
-                label: 'Add $type',
-                glyph: LucideIcons300.plus,
-                outline: true,
-                onPress: () => onAddField(fields),
-                child: const Text('Add row'),
               ),
             ],
           ),
@@ -299,6 +290,7 @@ class RequestPanel extends StatelessWidget {
             nameHeading: 'Key',
             typeHeading: multipart ? 'Type' : null,
             hasActions: true,
+            hasCheckbox: true,
             rowCount: rows.length,
             findRowIndex: (key) {
               final index = rows.indexOf(
@@ -315,6 +307,21 @@ class RequestPanel extends StatelessWidget {
                   : null;
               return FieldTableRow(
                 key: ObjectKey(field),
+                leading: Semantics(
+                  checked: field.enabled,
+                  child: VexButton(
+                    label: 'Enable $type $row',
+                    glyph: field.enabled
+                        ? LucideIcons300.squareCheck
+                        : LucideIcons300.square,
+                    padding: EdgeInsets.zero,
+                    height: 30,
+                    onPress: () {
+                      field.enabled = !field.enabled;
+                      onEdited();
+                    },
+                  ),
+                ),
                 name: VexInput(
                   controller: field.name,
                   variables: variables,
@@ -322,6 +329,7 @@ class RequestPanel extends StatelessWidget {
                   hint: 'Key',
                   code: true,
                   tableCell: true,
+                  height: 30,
                   onChanged: onEdited,
                 ),
                 type: bodyField == null ? null : _bodyFieldType(bodyField, row),
@@ -344,12 +352,16 @@ class RequestPanel extends StatelessWidget {
                         hint: 'Value',
                         code: true,
                         tableCell: true,
+                        height: 30,
                         onChanged: onEdited,
                       ),
                 action: VexButton(
                   label: 'Remove $type ${index + 1}',
                   glyph: LucideIcons300.x,
-                  onPress: () => onRemoveField(fields, field),
+                  height: 30,
+                  onPress: identical(field, fields.last) && !field.hasContent
+                      ? null
+                      : () => onRemoveField(fields, field),
                 ),
               );
             },

@@ -59,9 +59,11 @@ void main() {
       '{"draft":true}',
     );
     await select('JSON', 'Form Data');
-    await press('Add body field');
+    expect(input('body field 1 key'), findsOneWidget);
     await enter(tester, 'body field 1 key', 'tag');
     await enter(tester, 'body field 1 value', 'a + b');
+    expect(input('body field 2 key'), findsOneWidget);
+    await press('Enable body field 1');
     await select('Form Data', 'URL Encoded');
     expect(find.text('a + b'), findsOneWidget);
 
@@ -74,6 +76,8 @@ void main() {
     expect(saved.bodyMode, RequestBodyMode.urlEncoded);
     expect(saved.bodyFields.single.name, 'tag');
     expect(saved.bodyFields.single.value, 'a + b');
+    expect(saved.bodyFields.single.enabled, isFalse);
+    expect(encodeFormFields(saved.bodyFields), isEmpty);
     expect(saved.body, '{"draft":true}');
   });
 

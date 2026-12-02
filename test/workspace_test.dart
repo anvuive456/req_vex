@@ -397,7 +397,6 @@ void main() {
             environmentVariables: const {'item.id'},
             onSelect: (index) => setState(() => tab.requestSection = index),
             onEdited: () => edits++,
-            onAddField: (_) {},
             onRemoveField: (_, _) {},
           ),
         ),
@@ -430,6 +429,14 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(tab.data.script, 'console.log("")');
+
+    scriptController.selectAll();
+    await tester.pump();
+    await typeCode(tester, 'request.setH');
+    expect(button('setHeader'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(tab.data.script, 'request.setHeader');
 
     tab.script.text = '// draft\nconst total =';
     await tester.pump(const Duration(milliseconds: 300));
@@ -514,7 +521,6 @@ void main() {
             variables: const {},
             onSelect: (index) => setState(() => tab.requestSection = index),
             onEdited: () {},
-            onAddField: (_) {},
             onRemoveField: (_, _) {},
           ),
         ),
@@ -609,7 +615,6 @@ void main() {
           variables: const {},
           onSelect: (_) {},
           onEdited: () {},
-          onAddField: (_) {},
           onRemoveField: (_, _) {},
         ),
       ),
@@ -664,7 +669,6 @@ void main() {
             variables: const {},
             onSelect: (_) {},
             onEdited: () => setState(() {}),
-            onAddField: (_) {},
             onRemoveField: (_, _) {},
             pickBodyFile: () async => picks.moveNext() ? picks.current : null,
           ),
@@ -860,10 +864,16 @@ void main() {
     await tester.pumpAndSettle();
     await enter(tester, 'Request URL', 'https://example.test/items?tag=one');
 
-    await tester.tap(button('Add parameter'));
+    expect(input('parameter 1 key'), findsOneWidget);
     await tester.pumpAndSettle();
     await enter(tester, 'parameter 1 key', 'tag');
     await enter(tester, 'parameter 1 value', 'two');
+    expect(input('parameter 2 key'), findsOneWidget);
+    await enter(tester, 'parameter 2 key', 'tag');
+    await enter(tester, 'parameter 2 value', '{{unused}}');
+    await tester.tap(button('Enable parameter 2'));
+    await tester.pumpAndSettle();
+    expect(input('parameter 3 key'), findsOneWidget);
 
     await tester.tap(button('Body').first);
     await tester.pumpAndSettle();
@@ -893,6 +903,10 @@ void main() {
     expect(
       tester.widget<VexInput>(input('parameter 1 value')).controller.text,
       'two',
+    );
+    expect(
+      tester.widget<VexInput>(input('parameter 2 value')).controller.text,
+      '{{unused}}',
     );
     expect(button('HTTP method, POST'), findsOneWidget);
     final requestHeading = find.byType(Table).first;

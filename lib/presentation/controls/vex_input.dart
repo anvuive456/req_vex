@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/vex_theme.dart';
@@ -12,19 +13,23 @@ class VexInput extends StatefulWidget {
     this.hint,
     this.code = false,
     this.multiline = false,
+    this.height,
     this.tableCell = false,
     this.autofocus = false,
     this.onChanged,
     this.onSubmitted,
+    this.commandFormatter,
     this.variables,
     super.key,
   });
 
   final TextEditingController controller;
+  final TextInputFormatter? commandFormatter;
   final String label;
   final String? hint;
   final bool code;
   final bool multiline;
+  final double? height;
   final bool tableCell;
   final bool autofocus;
   final VoidCallback? onChanged;

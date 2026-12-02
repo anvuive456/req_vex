@@ -55,8 +55,28 @@ class ScriptSuggestions extends StatelessWidget {
 class _JavaScriptPrompts extends CodeAutocompletePromptsBuilder {
   static final _builder = DefaultCodeAutocompletePromptsBuilder(
     language: langJavascript,
-    directPrompts: const [CodeKeywordPrompt(word: 'console')],
+    directPrompts: const [
+      CodeKeywordPrompt(word: 'afterResponse'),
+      CodeKeywordPrompt(word: 'request'),
+      CodeKeywordPrompt(word: 'variables'),
+      CodeKeywordPrompt(word: 'console'),
+    ],
     relatedPrompts: const {
+      'request': [
+        CodeKeywordPrompt(word: 'setHeader'),
+        CodeKeywordPrompt(word: 'method'),
+        CodeKeywordPrompt(word: 'url'),
+        CodeKeywordPrompt(word: 'headers'),
+        CodeKeywordPrompt(word: 'params'),
+        CodeKeywordPrompt(word: 'body'),
+      ],
+      'response': [
+        CodeKeywordPrompt(word: 'json'),
+        CodeKeywordPrompt(word: 'status'),
+        CodeKeywordPrompt(word: 'headers'),
+        CodeKeywordPrompt(word: 'body'),
+        CodeKeywordPrompt(word: 'truncated'),
+      ],
       'console': [
         CodeKeywordPrompt(word: 'log'),
         CodeKeywordPrompt(word: 'info'),

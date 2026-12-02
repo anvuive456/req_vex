@@ -21,7 +21,9 @@ class RequestTab implements WorkspaceTab {
        requestBodyMode = data.bodyMode,
        bodyFields = data.bodyFields.map(RequestBodyFieldEditor.new).toList(),
        params = data.params.map(FieldEditor.request).toList(),
-       headers = data.headers.map(FieldEditor.request).toList();
+       headers = data.headers.map(FieldEditor.request).toList() {
+    ensureInputRows();
+  }
 
   String method;
   String? savedId;
@@ -66,13 +68,52 @@ class RequestTab implements WorkspaceTab {
   RequestData get data => RequestData(
     method: method,
     url: url.text,
-    params: params.map((field) => field.data).toList(),
-    headers: headers.map((field) => field.data).toList(),
+    params: params
+        .where((field) => field.hasContent)
+        .map((field) => field.data)
+        .toList(),
+    headers: headers
+        .where((field) => field.hasContent)
+        .map((field) => field.data)
+        .toList(),
     body: body.text,
     script: script.text,
     bodyMode: requestBodyMode,
-    bodyFields: bodyFields.map((field) => field.data).toList(),
+    bodyFields: bodyFields
+        .where((field) => field.hasContent)
+        .map((field) => field.data)
+        .toList(),
   );
+
+  void ensureInputRows() {
+    for (final fields in [params, headers]) {
+      if (fields.isEmpty || fields.last.hasContent) {
+        fields.add(FieldEditor.request());
+      }
+    }
+    if (bodyFields.isEmpty || bodyFields.last.hasContent) {
+      bodyFields.add(RequestBodyFieldEditor());
+    }
+  }
+
+  void applyCurl(RequestData request) {
+    method = request.method;
+    body.text = request.body;
+    requestBodyMode = request.bodyMode;
+    for (final field in [...params, ...headers, ...bodyFields]) {
+      field.dispose();
+    }
+    params
+      ..clear()
+      ..addAll(request.params.map(FieldEditor.request));
+    headers
+      ..clear()
+      ..addAll(request.headers.map(FieldEditor.request));
+    bodyFields
+      ..clear()
+      ..addAll(request.bodyFields.map(RequestBodyFieldEditor.new));
+    ensureInputRows();
+  }
 
   void dispose() {
     operation?.cancel();

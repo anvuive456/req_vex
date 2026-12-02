@@ -1,9 +1,6 @@
-import 'dart:async';
-
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:flutter/widgets.dart';
 
-import '../controls/choose_menu.dart';
 import '../controls/vex_button.dart';
 import '../theme/vex_theme.dart';
 import 'method_label.dart';
@@ -19,8 +16,6 @@ class WorkspaceTabBar extends StatefulWidget {
     required this.onSelect,
     required this.onClose,
     required this.onNewRequest,
-    required this.onImportCurl,
-    required this.onCopyCurl,
   });
 
   final List<WorkspaceTab> tabs;
@@ -28,53 +23,16 @@ class WorkspaceTabBar extends StatefulWidget {
   final ValueChanged<int> onSelect;
   final ValueChanged<WorkspaceTab> onClose;
   final VoidCallback onNewRequest;
-  final VoidCallback onImportCurl;
-  final Future<bool> Function()? onCopyCurl;
 
   @override
   State<WorkspaceTabBar> createState() => _WorkspaceTabBarState();
 }
 
 class _WorkspaceTabBarState extends State<WorkspaceTabBar> {
-  static const _importLabel = 'Import cURL';
-  static const _copyLabel = 'Copy as cURL';
-  Timer? _copyFeedback;
-  bool _copied = false;
-
-  @override
-  void dispose() {
-    _copyFeedback?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _curlMenu(BuildContext context) async {
-    final active = widget.active;
-    final choice = await chooseMenu(context, [
-      _importLabel,
-      if (widget.onCopyCurl != null) _copyLabel,
-    ], '');
-    if (!mounted) return;
-    if (choice == _importLabel) {
-      widget.onImportCurl();
-    } else if (choice == _copyLabel && identical(active, widget.active)) {
-      final copied = await widget.onCopyCurl?.call();
-      if (!mounted || copied != true || !identical(active, widget.active)) {
-        return;
-      }
-      _copyFeedback?.cancel();
-      setState(() => _copied = true);
-      _copyFeedback = Timer(const Duration(seconds: 2), () {
-        setState(() => _copied = false);
-      });
-    }
-  }
-
   @override
   void didUpdateWidget(WorkspaceTabBar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.active == oldWidget.active) return;
-    _copyFeedback?.cancel();
-    _copied = false;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final active = widget.active;
@@ -114,14 +72,6 @@ class _WorkspaceTabBarState extends State<WorkspaceTabBar> {
           label: 'New tab',
           glyph: LucideIcons300.plus,
           onPress: widget.onNewRequest,
-        ),
-        Builder(
-          builder: (context) => VexButton(
-            label: _copied ? 'cURL copied' : 'cURL',
-            glyph: _copied ? LucideIcons300.check : LucideIcons300.terminal,
-            onPress: () => _curlMenu(context),
-            child: Text(_copied ? 'Copied' : 'cURL'),
-          ),
         ),
       ],
     ),

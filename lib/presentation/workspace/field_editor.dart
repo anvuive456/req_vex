@@ -6,17 +6,21 @@ import 'request_text_controller.dart';
 
 class FieldEditor {
   FieldEditor([Field field = const Field('', '')])
-    : name = TextEditingController(text: field.name),
+    : enabled = field.enabled,
+      name = TextEditingController(text: field.name),
       value = TextEditingController(text: field.value);
 
   FieldEditor.request([Field field = const Field('', '')])
-    : name = RequestTextController(field.name),
+    : enabled = field.enabled,
+      name = RequestTextController(field.name),
       value = RequestTextController(field.value);
 
+  bool enabled;
+  bool get hasContent => name.text.isNotEmpty || value.text.isNotEmpty;
   final TextEditingController name;
   final TextEditingController value;
 
-  Field get data => Field(name.text, value.text);
+  Field get data => Field(name.text, value.text, enabled: enabled);
 
   void dispose() {
     name.dispose();
@@ -35,6 +39,17 @@ class RequestBodyFieldEditor extends FieldEditor {
   String filePath;
 
   @override
-  RequestBodyField get data =>
-      RequestBodyField(name.text, value.text, type: type, filePath: filePath);
+  bool get hasContent =>
+      super.hasContent ||
+      type == RequestBodyFieldType.file ||
+      filePath.isNotEmpty;
+
+  @override
+  RequestBodyField get data => RequestBodyField(
+    name.text,
+    value.text,
+    enabled: enabled,
+    type: type,
+    filePath: filePath,
+  );
 }

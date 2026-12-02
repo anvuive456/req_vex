@@ -1,5 +1,8 @@
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart';
+
+import '../../application/curl_request.dart';
 
 import '../../domain/request_data.dart';
 import '../controls/choose_menu.dart';
@@ -17,6 +20,7 @@ class RequestComposer extends StatelessWidget {
     required this.onMethodChanged,
     required this.onEdited,
     required this.onSend,
+    required this.onCurlError,
     required this.onCancel,
     required this.onSave,
   });
@@ -26,6 +30,41 @@ class RequestComposer extends StatelessWidget {
   final ValueChanged<String> onMethodChanged;
   final VoidCallback onEdited;
   final VoidCallback onSend;
+  final ValueChanged<String> onCurlError;
+  static final _command = RegExp(r'^\s*curl(?:\.exe)?\s', caseSensitive: false);
+
+  TextEditingValue _applyCommand(String command, TextEditingValue fallback) {
+    try {
+      final request = CurlRequest.parse(command);
+      tab.applyCurl(request);
+      onEdited();
+      return TextEditingValue(
+        text: request.url,
+        selection: TextSelection.collapsed(offset: request.url.length),
+      );
+    } on FormatException catch (error) {
+      onCurlError(error.message);
+      return fallback;
+    }
+  }
+
+  TextEditingValue _formatInput(TextEditingValue old, TextEditingValue next) {
+    if (!old.selection.isValid || !next.composing.isCollapsed) return next;
+    final start = old.selection.start;
+    final end = next.text.length - (old.text.length - old.selection.end);
+    if (end - start <= 1 || end > next.text.length) return next;
+    final inserted = next.text.substring(start, end);
+    return _command.hasMatch(inserted) ? _applyCommand(inserted, old) : next;
+  }
+
+  void _submit() {
+    if (_command.hasMatch(tab.url.text)) {
+      tab.url.value = _applyCommand(tab.url.text, tab.url.value);
+    } else {
+      onSend();
+    }
+  }
+
   final VoidCallback onCancel;
   final VoidCallback? onSave;
 
@@ -79,10 +118,11 @@ class RequestComposer extends StatelessWidget {
               controller: tab.url,
               variables: variables,
               label: 'Request URL',
-              hint: 'https://api.example.com/resource',
+              hint: 'Enter URL or paste cURL',
+              commandFormatter: TextInputFormatter.withFunction(_formatInput),
               code: true,
               onChanged: onEdited,
-              onSubmitted: (_) => onSend(),
+              onSubmitted: (_) => _submit(),
             ),
           ),
           const SizedBox(width: 8),
@@ -91,7 +131,7 @@ class RequestComposer extends StatelessWidget {
             glyph: sending ? LucideIcons300.x : LucideIcons300.send,
             primary: true,
             height: 36,
-            onPress: sending ? onCancel : onSend,
+            onPress: sending ? onCancel : _submit,
             child: Text(sending ? 'Cancel' : 'Send'),
           ),
           const SizedBox(width: 8),

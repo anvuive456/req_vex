@@ -9,6 +9,7 @@ class FieldTable extends StatelessWidget {
     required this.rowCount,
     required this.rowBuilder,
     required this.empty,
+    this.hasCheckbox = false,
     this.hasActions = false,
     this.typeHeading,
     this.shrinkWrap = false,
@@ -19,6 +20,7 @@ class FieldTable extends StatelessWidget {
   final int rowCount;
   final IndexedWidgetBuilder rowBuilder;
   final Widget empty;
+  final bool hasCheckbox;
   final bool hasActions;
   final String? typeHeading;
   final bool shrinkWrap;
@@ -33,9 +35,9 @@ class FieldTable extends StatelessWidget {
     );
 
     Widget heading(String label) => Padding(
-      padding: const EdgeInsets.symmetric(
+      padding: EdgeInsets.symmetric(
         horizontal: VexTheme.tableCellHorizontalPadding,
-        vertical: 8,
+        vertical: hasCheckbox ? 4 : 8,
       ),
       child: Semantics(header: true, child: Text(label, style: headingStyle)),
     );
@@ -65,6 +67,7 @@ class FieldTable extends StatelessWidget {
         ColoredBox(
           color: VexTheme.rail,
           child: FieldTableRow(
+            leading: hasCheckbox ? const SizedBox.shrink() : null,
             name: heading(nameHeading),
             type: typeHeading == null ? null : heading(typeHeading!),
             value: heading('Value'),
@@ -84,24 +87,29 @@ class FieldTableRow extends StatelessWidget {
     required this.name,
     required this.value,
     this.type,
+    this.leading,
     this.action,
   });
 
   final Widget name;
   final Widget value;
   final Widget? type;
+  final Widget? leading;
   final Widget? action;
 
   @override
   Widget build(BuildContext context) => Table(
     columnWidths: {
-      if (type != null) 1: const FixedColumnWidth(92),
-      (type == null ? 2 : 3): const FixedColumnWidth(40),
+      if (leading != null) 0: const FixedColumnWidth(32),
+      if (type != null) (leading == null ? 1 : 2): const FixedColumnWidth(92),
+      (2 + (type == null ? 0 : 1) + (leading == null ? 0 : 1)):
+          const FixedColumnWidth(40),
     },
     border: const TableBorder(verticalInside: BorderSide(color: VexTheme.line)),
     children: [
       TableRow(
         children: [
+          ?leading,
           name,
           if (type case final typeCell?)
             TableCell(

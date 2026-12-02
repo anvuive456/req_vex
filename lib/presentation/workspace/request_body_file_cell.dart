@@ -56,7 +56,7 @@ class _RequestBodyFileCellState extends State<RequestBodyFileCell> {
       label:
           'Choose file for body field ${widget.row}${filename == null ? '' : ', $filename'}',
       glyph: LucideIcons300.paperclip,
-      height: 40,
+      height: 30,
       centerLabel: false,
       padding: const EdgeInsets.symmetric(
         horizontal: VexTheme.tableCellHorizontalPadding,

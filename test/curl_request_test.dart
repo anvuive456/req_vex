@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:req_vex/application/curl_request.dart';
@@ -127,25 +126,7 @@ curl https://example.test --data-raw $'Caf\xc3\xa9\nVi\u1ec7t'
     },
   );
 
-  testWidgets('imports cURL into a draft tab and copies the edited request', (
-    tester,
-  ) async {
-    String? clipboard;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          clipboard = (call.arguments as Map)['text'] as String;
-        }
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      ),
-    );
+  testWidgets('pastes multiline cURL into the URL field', (tester) async {
     await loadScreenshotFonts(tester);
     final boundary = GlobalKey();
     await setSizeAndPump(tester, const Size(1000, 650));
@@ -159,39 +140,30 @@ curl https://example.test --data-raw $'Caf\xc3\xa9\nVi\u1ec7t'
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(button('cURL'));
+    expect(button('cURL'), findsNothing);
+    await tester.tap(button('New tab'));
     await tester.pumpAndSettle();
-    await capture(tester, boundary, 'curl-menu');
-    await tester.tap(button('Import cURL'));
-    await tester.pumpAndSettle();
-    await capture(tester, boundary, 'curl-import');
-    await enter(tester, 'cURL command', 'curl --unknown https://example.test');
-    await tester.tap(button('Import'));
-    await tester.pumpAndSettle();
+    await enter(tester, 'Request URL', 'curl --unknown https://example.test');
     expect(
       find.text('cURL option --unknown is not supported.'),
       findsOneWidget,
     );
 
+    await tester.tap(button('OK'));
+    await tester.pumpAndSettle();
     await enter(
       tester,
-      'cURL command',
-      "curl --json '{\"ok\":true}' https://example.test/api?from=cli",
+      'Request URL',
+      "curl \\\n"
+          "--json '{\"ok\":true}' https://example.test/api?from=cli",
     );
-    await tester.tap(button('Import'));
     await tester.pumpAndSettle();
     expect(input('Request URL'), findsOneWidget);
     expect(button('POST /api, unsaved changes'), findsOneWidget);
     await enter(tester, 'Request URL', 'https://example.test/edited');
-    await tester.tap(button('cURL'));
     await tester.pumpAndSettle();
-    await tester.tap(button('Copy as cURL'));
-    await tester.pumpAndSettle();
-    expect(button('cURL copied'), findsOneWidget);
-    final copied = CurlRequest.parse(clipboard!);
-    expect(copied.uri.toString(), 'https://example.test/edited?from=cli');
-    expect(jsonDecode(copied.body), {'ok': true});
-    expect(copied.method, 'POST');
+    expect(button('Copy as cURL'), findsNothing);
+    await capture(tester, boundary, 'request-params');
   });
 }
 

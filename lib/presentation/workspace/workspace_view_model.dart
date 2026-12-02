@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 
 import '../../application/collection_import/collection_import.dart';
 import '../../application/collection_request_context.dart';
-import '../../application/curl_request.dart';
 import '../../application/request_failure.dart';
 import '../../application/request_failure_kind.dart';
 import '../../application/request_script.dart';
@@ -247,6 +246,7 @@ class WorkspaceViewModel extends ChangeNotifier {
   }
 
   void edit(RequestTab tab) {
+    tab.ensureInputRows();
     tab.dirty = true;
     if (tab.operation == null) tab.error = null;
     notifyListeners();
@@ -254,15 +254,6 @@ class WorkspaceViewModel extends ChangeNotifier {
 
   void changeMethod(RequestTab tab, String method) {
     tab.method = method;
-    edit(tab);
-  }
-
-  void addField(RequestTab tab, List<FieldEditor> fields) {
-    if (identical(fields, tab.bodyFields)) {
-      tab.bodyFields.add(RequestBodyFieldEditor());
-    } else {
-      fields.add(FieldEditor.request());
-    }
     edit(tab);
   }
 
@@ -478,10 +469,6 @@ class WorkspaceViewModel extends ChangeNotifier {
 
   RequestVariables requestVariables(RequestTab tab) =>
       CollectionRequestContext.variableContextFor(_requestCollectionPath(tab));
-
-  String curlCommand(RequestTab tab) => CurlRequest.format(
-    CollectionRequestContext.resolve(tab.data, _requestCollectionPath(tab)),
-  );
 
   Future<void> send(RequestTab tab) async {
     if (_disposed || !_tabs.contains(tab) || tab.operation != null) return;

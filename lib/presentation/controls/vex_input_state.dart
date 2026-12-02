@@ -26,7 +26,9 @@ class _VexInputState extends State<VexInput>
     final input = AnimatedBuilder(
       animation: Listenable.merge([_focus, widget.controller]),
       builder: (context, _) => Container(
-        height: widget.multiline ? null : (widget.tableCell ? 40 : 36),
+        height: widget.multiline
+            ? null
+            : widget.height ?? (widget.tableCell ? 40 : 36),
         decoration: widget.tableCell
             ? BoxDecoration(
                 color: _focus.hasFocus ? VexTheme.active : VexTheme.paper,
@@ -78,7 +80,19 @@ class _VexInputState extends State<VexInput>
                     cursorColor: VexTheme.accent,
                     backgroundCursorColor: VexTheme.subtle,
                     selectionColor: VexTheme.accent.withAlpha(72),
-                    maxLines: widget.multiline ? null : 1,
+                    maxLines:
+                        widget.multiline || widget.commandFormatter != null
+                        ? null
+                        : 1,
+                    inputFormatters: [
+                      if (widget.commandFormatter case final formatter?) ...[
+                        formatter,
+                        FilteringTextInputFormatter.singleLineFormatter,
+                      ],
+                    ],
+                    textInputAction: widget.commandFormatter == null
+                        ? null
+                        : TextInputAction.done,
                     expands: widget.multiline,
                     keyboardType: widget.multiline
                         ? TextInputType.multiline

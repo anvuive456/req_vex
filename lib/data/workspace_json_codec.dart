@@ -142,6 +142,7 @@ class WorkspaceJsonCodec {
           type: row.length > 2 && row[2] == RequestBodyFieldType.file.name
               ? RequestBodyFieldType.file
               : RequestBodyFieldType.text,
+          enabled: row.length < 5 || row[4] != false,
           filePath: row.length > 3 ? row[3] as String : '',
         ),
     ],
@@ -149,7 +150,11 @@ class WorkspaceJsonCodec {
 
   List<Field> _fields(List<dynamic> values) => [
     for (final row in values.cast<List<dynamic>>())
-      Field(row[0] as String, row[1] as String),
+      Field(
+        row[0] as String,
+        row[1] as String,
+        enabled: row.length < 3 || row[2] != false,
+      ),
   ];
 
   Map<String, dynamic> _requestJson(RequestData request) => {
@@ -168,15 +173,18 @@ class WorkspaceJsonCodec {
             field.name,
             field.value,
             if (field.type == RequestBodyFieldType.file ||
-                field.filePath.isNotEmpty) ...[
+                field.filePath.isNotEmpty ||
+                !field.enabled) ...[
               field.type.name,
               field.filePath,
+              if (!field.enabled) false,
             ],
           ],
       ],
   };
 
-  List<List<String>> _fieldJson(List<Field> fields) => [
-    for (final field in fields) [field.name, field.value],
+  List<List<Object>> _fieldJson(List<Field> fields) => [
+    for (final field in fields)
+      [field.name, field.value, if (!field.enabled) false],
   ];
 }

@@ -50,7 +50,7 @@ class IoRequestTransport implements RequestTransport {
     final stopwatch = Stopwatch()..start();
     final uri = data.uri;
     final fields = data.bodyFields.where(
-      (field) => field.name.trim().isNotEmpty,
+      (field) => field.enabled && field.name.trim().isNotEmpty,
     );
     final text = switch (data.bodyMode) {
       RequestBodyMode.raw || RequestBodyMode.json => data.body,
@@ -73,7 +73,7 @@ class IoRequestTransport implements RequestTransport {
     request.followRedirects = false;
     for (final field in data.headers) {
       final name = field.name.trim();
-      if (name.isEmpty) continue;
+      if (!field.enabled || name.isEmpty) continue;
       if (multipart != null &&
           (name.toLowerCase() == HttpHeaders.contentTypeHeader ||
               name.toLowerCase() == HttpHeaders.contentLengthHeader)) {
