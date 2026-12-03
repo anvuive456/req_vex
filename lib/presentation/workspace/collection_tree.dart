@@ -64,9 +64,13 @@ class CollectionTree extends StatelessWidget {
     final indent = depth * indentStep;
     yield (
       label: collection.name,
-      leading: indent + 22 + 2 * VexTheme.iconSize,
+      leading: indent + 18 + VexTheme.iconSize,
       height: rowHeight,
-      build: () => _collectionRow(collection, depth, indent, isOpen),
+      build: () => _withIndentGuides(
+        depth,
+        _collectionRow(collection, depth, indent, isOpen),
+        key: ValueKey(collection.id),
+      ),
     );
     if (!isOpen) return;
 
@@ -86,7 +90,11 @@ class CollectionTree extends StatelessWidget {
         label: item.name,
         leading: indent + MethodLabel.columnWidth + 38,
         height: rowHeight,
-        build: () => _requestRow(collection, item, indent + 20),
+        build: () => _withIndentGuides(
+          depth + 1,
+          _requestRow(collection, item, indent + 20),
+          key: ValueKey(item.id),
+        ),
       );
     }
     if (collection.requests.isEmpty && collection.folders.isEmpty) {
@@ -95,15 +103,37 @@ class CollectionTree extends StatelessWidget {
         label: label,
         leading: indent + 32,
         height: 26,
-        build: () => Padding(
-          padding: EdgeInsets.fromLTRB(indent + 24, 4, 8, 8),
-          child: Text(
-            label,
-            style: const TextStyle(color: VexTheme.subtle, fontSize: 11),
+        build: () => _withIndentGuides(
+          depth + 1,
+          Padding(
+            padding: EdgeInsets.fromLTRB(indent + 24, 4, 8, 8),
+            child: Text(
+              label,
+              style: const TextStyle(color: VexTheme.subtle, fontSize: 11),
+            ),
           ),
         ),
       );
     }
+  }
+
+  Widget _withIndentGuides(int depth, Widget child, {Key? key}) {
+    if (depth == 0) return KeyedSubtree(key: key, child: child);
+    return Stack(
+      key: key,
+      fit: StackFit.expand,
+      children: [
+        child,
+        for (var level = 0; level < depth; level++)
+          Positioned(
+            left: level * indentStep + indentStep / 2,
+            top: 0,
+            bottom: 0,
+            width: 1,
+            child: const ColoredBox(color: VexTheme.line),
+          ),
+      ],
+    );
   }
 
   Widget _collectionRow(
@@ -117,7 +147,6 @@ class CollectionTree extends StatelessWidget {
     void toggle() => model.toggleCollection(collection.id);
 
     return Padding(
-      key: ValueKey(collection.id),
       padding: EdgeInsets.only(left: indent),
       child: VexContextMenu(
         items: [
@@ -153,14 +182,6 @@ class CollectionTree extends StatelessWidget {
               active is CollectionTab && active.collection.id == collection.id,
           child: Row(
             children: [
-              Icon(
-                isOpen
-                    ? LucideIcons300.chevronDown
-                    : LucideIcons300.chevronRight,
-                color: VexTheme.subtle,
-                size: VexTheme.iconSize,
-              ),
-              const SizedBox(width: 4),
               const Icon(
                 LucideIcons300.folder,
                 color: VexTheme.subtle,
@@ -182,7 +203,6 @@ class CollectionTree extends StatelessWidget {
   ) {
     final active = model.activeTab;
     return Padding(
-      key: ValueKey(item.id),
       padding: EdgeInsets.only(left: indent),
       child: VexContextMenu(
         items: [
